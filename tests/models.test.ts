@@ -49,10 +49,10 @@ describe('건물 종류', () => {
     }
   });
 
-  it('도로와 벽 경사면을 빼면 도시의 충돌 모양은 8단계 그대로다', () => {
+  it('도로와 벽 경사면을 뺀 도시의 충돌 모양이 뜻하지 않게 바뀌지 않는다', () => {
     const added = new Set<unknown>(city.wallRails!.flatMap(({ shapes }) => shapes));
     const buildings = city.shapes.filter((s) => !added.has(s) && (isRamp(s) || !s.road));
-    expect(fingerprint(buildings)).toBe('1kakubc');
+    expect(fingerprint(buildings)).toBe('1puybak');
   });
 
   it('docs/MODELS.md의 표가 코드와 같다', () => {

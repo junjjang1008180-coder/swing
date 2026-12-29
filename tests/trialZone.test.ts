@@ -6,7 +6,7 @@ import { NO_INPUT, Player } from '../src/physics/player';
 import { vec3 } from '../src/physics/vec3';
 import { formatTime } from '../src/ui/courseHud';
 import { Tuning, tunables } from '../src/ui/tuning';
-import { trialZone } from '../src/world/trialZone';
+import { TRIAL_LIFT, trialZone } from '../src/world/trialZone';
 import { driveFastRoute, driveSafeRoute, type FastPlan } from './courseBots';
 
 const DT = 1 / config.physics.hz;
@@ -64,10 +64,10 @@ describe('기록과 부활', () => {
       session.restart();
       wait(session, 60);
       expect(run.state).toBe('ready');
-      player.teleport(vec3(-75, 19.05, 60));
+      player.teleport(vec3(-75, 19.05 + TRIAL_LIFT, 60));
       wait(session, ticks);
       expect(run.state).toBe('running');
-      player.teleport(vec3(80, 6, -85));
+      player.teleport(vec3(80, 6 + TRIAL_LIFT, -85));
       wait(session, 60);
       expect(run.state).toBe('finished');
       return run.time;
@@ -83,13 +83,13 @@ describe('기록과 부활', () => {
 
   it('도로에 떨어지면 마지막 옥상 안쪽의 하늘에서 떨어지고 시간은 계속 간다', () => {
     const { player, session } = setUp();
-    player.teleport(vec3(-66.1, 19.05, 60));
+    player.teleport(vec3(-66.1, 19.05 + TRIAL_LIFT, 60));
     wait(session, 30);
     player.teleport(vec3(-63, 1, 60));
     const before = session.run!.time;
     wait(session, 400);
     expect(player.position.x).toBeCloseTo(-66 - config.fall.edgeMargin, 2);
-    expect(player.position.y).toBeGreaterThan(18.9);
+    expect(player.position.y).toBeGreaterThan(18.9 + TRIAL_LIFT);
     expect(player.grounded).toBe(true);
     expect(session.run!.time).toBeCloseTo(before + 400 * DT, 5);
   });
@@ -118,7 +118,8 @@ describe('조절 패널', () => {
     tuning.set(tunables.find(({ key }) => key === 'reelSpeed')!, 15);
     expect(tuning.toConfigText()).toBe(
       `  player: {\n    gravity: 30, // 중력, 이전 ${config.player.gravity}\n  },\n` +
-        '  rope: {\n    reelSpeed: 15, // 로프 감는 속도, 이전 12\n  },',
+        '  rope: {\n    reelSpeed: 15, // 로프 감는 속도, 이전 ' +
+        `${config.rope.reelSpeed}\n  },`,
     );
     tuning.reset();
     expect(copy).toEqual(config);

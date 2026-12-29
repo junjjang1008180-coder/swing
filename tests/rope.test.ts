@@ -112,6 +112,18 @@ describe('한쪽 로프', () => {
     expect(player.velocity.z).toBeCloseTo(before.z, 9);
   });
 
+  it('머리 위에 걸고 감으면 40m를 2초 남짓에 끌려 올라간다', () => {
+    const player = spawn(open, vec3(0, 40, 0));
+    step(player, { hooks: LEFT, aim: up(89) });
+    const from = player.position.y;
+    let seconds = 0;
+    while (player.position.y < from + 40 && seconds < 5) {
+      step(player, { hooks: LEFT, aim: up(89), reel: true });
+      seconds += DT;
+    }
+    expect(seconds).toBeLessThan(2.3);
+  });
+
   it('감으면 빨라지고, 최소 길이에서 멈춘다', () => {
     const still = spawn(open, vec3(0, 60, 0), vec3(0, 0, -15));
     const reeled = spawn(open, vec3(0, 60, 0), vec3(0, 0, -15));
@@ -148,8 +160,8 @@ describe('양쪽 로프', () => {
         step(player, { hooks: BOTH, reel });
         expect(isFinite(player.position) && isFinite(player.velocity)).toBe(true);
         const moved = length(addScaled(player.position, previous, -1));
-        // 한 스텝에 최대 속도로 갈 수 있는 거리를 넘지 않는다.
-        expect(moved).toBeLessThan(config.player.maxSpeed * DT);
+        // 한 스텝에 최대 속도로 가고 로프에 끌린 거리를 넘지 않는다.
+        expect(moved).toBeLessThan((config.player.maxSpeed + (reel ? config.rope.reelSpeed : 0)) * DT);
         if (!reel) {
           expect(energyOf(player)).toBeLessThan(energy + 0.05);
           energy = Math.min(energy, energyOf(player));

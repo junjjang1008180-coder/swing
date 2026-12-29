@@ -53,10 +53,10 @@ def rooms(bay, floor, x, height, shade, lit_share, lamp):
     return np.where(ceiling[..., None], lamp, color)
 
 
-def ribbon_facade():
+def ribbon_facade(color=rgb(192, 176, 152)):
     """돌로 두른 벽과 가로로 긴 띠창"""
     bay, floor, x, y = cells()
-    stone = rgb(192, 176, 152) * (0.84 + 0.3 * noise(SIZE, SIZE, 24, 4))[..., None]
+    stone = color * (0.84 + 0.3 * noise(SIZE, SIZE, 24, 4))[..., None]
     stone *= (0.92 + 0.14 * kit.rng.random((REPEAT * 2, REPEAT * 6))[bay * 2 + (x > BAY / 2), floor * 6 + (y / 0.55).astype(int).clip(0, 5)])[..., None]
     joint = (np.minimum(x % 1.15, 1.15 - x % 1.15) < 0.012) | (np.minimum(y % 0.55, 0.55 - y % 0.55) < 0.016)
     stone = np.where(joint[..., None], stone * 0.62, stone)
@@ -200,10 +200,10 @@ class Wall:
     def quad(self, u0, u1, z0, z1, depth=0.0):
         return [self.at(*p) for p in ((u0, depth, z0), (u1, depth, z0), (u1, depth, z1), (u0, depth, z1))]
 
-    def facade(self, u0, u1, z0, z1, depth=0.0):
-        """외벽 무늬를 자리에 맞춰 붙인다. 면마다 반 칸씩 어긋나게 해 똑같아 보이지 않게 한다."""
+    def facade(self, u0, u1, z0, z1, depth=0.0, along=0.0):
+        """외벽 무늬를 자리에 맞춰 붙인다. 면마다 한 칸씩, 층마다 along만큼 어긋나게 해 똑같아 보이지 않게 한다."""
         shift = self.side / REPEAT
-        uv = lambda u, z: ((u - self.style.left) / (BAY * REPEAT) + shift, (z - self.style.lobby) / (self.style.floor * REPEAT) + shift)
+        uv = lambda u, z: ((u - self.style.left) / (BAY * REPEAT) + shift + along, (z - self.style.lobby) / (self.style.floor * REPEAT) + shift)
         self.body.face(self.quad(u0, u1, z0, z1, depth), [uv(u0, z0), uv(u1, z0), uv(u1, z1), uv(u0, z1)], WALL)
 
     def patch(self, name, u0, u1, z0, z1, depth=0.0):
@@ -241,18 +241,35 @@ def ribbon_floors(wall, style):
     for i in range(style.floors):
         z = style.lobby + i * style.floor
         a, b = z + LOW_WINDOW[0], z + LOW_WINDOW[1]
-        wall.facade(left, right, z, a)
-        wall.facade(left, right, a, b, depth)
+        shift = kit.rng.integers(0, REPEAT) / REPEAT
+        wall.facade(left, right, z, a, 0, shift)
+        wall.facade(left, right, a, b, depth, shift)
         wall.reveal(left, right, a, b, depth)
-        wall.facade(left, right, b, z + style.floor)
+        wall.facade(left, right, b, z + style.floor, 0, shift)
 
 
-def glass_floors(wall, style):
+def tall_floors(wall, style):
+    """층마다 무늬의 다른 자리를 골라, 높은 벽에서도 같은 창이 되풀이되어 보이지 않게 한다."""
     depth = 0.2
-    wall.facade(style.left, style.right, style.lobby, style.eaves, depth)
-    wall.reveal(style.left, style.right, style.lobby, style.eaves, depth)
-    for i in range(1, style.groups[-1]):
-        wall.fin(style.left + i * BAY, 0.12, style.lobby, style.eaves, depth)
+    left, right = style.left, style.right
+    levels = floor_lines(style)
+    start = None
+    for i, (z0, z1) in enumerate(zip(levels, levels[1:])):
+        if i in style.louvers:
+            for u0, u1 in zip(style.lines, style.lines[1:]):
+                wall.patch("louver", u0, u1, z0, z1)
+        else:
+            if start is None:
+                start = z0
+            row, shift = kit.rng.integers(0, REPEAT, 2)
+            uv = lambda u, v: ((u - left) / (BAY * REPEAT) + shift / REPEAT, (row + v) / REPEAT)
+            wall.body.face(wall.quad(left, right, z0, z1, depth), [uv(left, 0), uv(right, 0), uv(right, 1), uv(left, 1)], WALL)
+        ends = i + 1 == style.floors or i + 1 in style.louvers
+        if ends and start is not None:
+            wall.reveal(left, right, start, z1, depth)
+            for k in range(1, style.groups[-1]):
+                wall.fin(left + k * BAY, 0.14, start, z1, depth)
+            start = None
 
 
 def build_walls(body, style):
@@ -362,11 +379,11 @@ def high_decorations(deco, top):
 
 
 STYLES = {
-    # 8층 베이지 석재 빌딩
+    # 17층 베이지 석재 빌딩
     "office-low": Style(
-        height=28,
-        lobby=4.0,
-        floors=7,
+        height=58.5,
+        lobby=4.6,
+        floors=16,
         facade=ribbon_facade,
         build=ribbon_floors,
         stone=rgb(186, 170, 146),
@@ -376,13 +393,15 @@ STYLES = {
         decorate=low_decorations,
         roughness=0.8,
     ),
-    # 9층 푸른 유리 빌딩
+    # 18층 푸른 유리 빌딩
     "office-high": Style(
-        height=32,
-        lobby=4.6,
-        floors=8,
+        height=63.5,
+        lobby=5.0,
+        floors=17,
+        floor=3.36,
+        louvers=(8,),
         facade=glass_facade,
-        build=glass_floors,
+        build=tall_floors,
         stone=rgb(128, 142, 156),
         trim=rgb(188, 196, 202),
         roof=(rgb(58, 112, 84), rgb(84, 142, 106)),
@@ -393,9 +412,8 @@ STYLES = {
 }
 
 
-def make(name):
-    kit.seed(7)
-    style = STYLES[name]
+def build(name, style, seed):
+    kit.seed(seed)
     materials = [
         make_material(f"{name}-wall", style.facade(), style.roughness),
         make_material(f"{name}-parts", atlas_texture(style), 0.8),
@@ -405,3 +423,7 @@ def make(name):
     build_roof(body, style)
     style.decorate(deco, style.height)
     return kit.finish(name, body, deco, materials)
+
+
+def make(name):
+    return build(name, STYLES[name], 7)

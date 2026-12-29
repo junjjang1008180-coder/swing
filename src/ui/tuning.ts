@@ -14,7 +14,7 @@ export interface Tunable {
 export const tunables: readonly Tunable[] = [
   { label: '중력', section: 'player', key: 'gravity', min: 10, max: 45, step: 0.5 },
   { label: '로프 최대 길이', section: 'rope', key: 'maxLength', min: 20, max: 120, step: 1 },
-  { label: '로프 감는 속도', section: 'rope', key: 'reelSpeed', min: 0, max: 30, step: 0.5 },
+  { label: '로프 감는 속도', section: 'rope', key: 'reelSpeed', min: 0, max: 45, step: 0.5 },
   { label: '공중 목표 속도 상한', section: 'player', key: 'airSpeedCap', min: 0.1, max: 3, step: 0.05 },
   { label: '공중 가속 계수', section: 'player', key: 'airAccel', min: 1, max: 40, step: 0.5 },
   { label: '버니합 판정 시간', section: 'player', key: 'bhopWindow', min: 0.02, max: 0.3, step: 0.01 },

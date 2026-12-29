@@ -148,7 +148,7 @@ export class CityMap {
       const { base, size: box } = shape;
       const { x, y } = mapPoint({ x: base.x - box.x / 2, z: base.z - box.z / 2 }, size);
       // 높을수록 밝다.
-      const light = Math.min(1, 0.35 + topOf(shape) / 130);
+      const light = Math.min(1, 0.3 + topOf(shape) / 230);
       g.fillStyle = `rgb(255 255 255 / ${Math.round(light * 60)}%)`;
       g.fillRect(x, y, box.x * scale, box.z * scale);
     }

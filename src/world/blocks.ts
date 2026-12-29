@@ -40,7 +40,7 @@ function lotsOf(cell: Cell, { street, alley, lots }: { street: number; alley: nu
   }));
 }
 
-/** 낮은 옥상이 짧은 간격으로 이어진 언덕 마을. 버니합으로 달린다. */
+/** 10층 안팎의 빌딩이 짧은 간격으로 이어진 언덕. 버니합으로 달린다. */
 function homeBlock(cell: Cell, random: Random): Shape[] {
   const { base, hill, uneven } = config.city.home;
   return lotsOf(cell, config.city.home).map(({ x, z, width, depth }) => {
@@ -104,6 +104,9 @@ function turned(cell: Cell, quarter: number) {
 /** 귀퉁이 사이 42m에 놓는 발판 두 개의 자리. 달려서 뛰면 하나씩 디딜 수 있는 간격이다. */
 const PLANKS = [-9.33, 9.33];
 
+/** 다리 바닥판의 두께 */
+const SLAB = 1.5;
+
 const GENTLE = Math.tan((20 * Math.PI) / 180);
 
 /**
@@ -131,16 +134,16 @@ function siteBlock(cell: Cell, random: Random): Shape[] {
     const run = drop / GENTLE;
     shapes.push(
       deck(-47, -21, -47, -21, h),
-      deck(-21, 9, -39, -29, h - drop, 'podium'),
+      deck(-21, 9, -39, -29, h - drop, 'podium', h - drop - SLAB),
       ...gentleRamp(toward(-21 + run, h - drop, -34, -1, 0), { length: run, width: 10 }),
       ...launchRamp(toward(-3, h - drop, -34, 1, 0), { length: 12, width: 10, angleDeg: 30 }),
       // 다른 변은 오르막과 내리막으로 넘는 다리
       ...gentleRamp(toward(34, h, -21, 0, 1), { length: run, width: 10 }),
-      deck(29, 39, -21, -21 + run, h, 'podium'),
+      deck(29, 39, -21, -21 + run, h, 'podium', h - SLAB),
       deck(29, 39, -21 + run, -3, h + drop),
       deck(29, 39, 3, 21 - run, h + drop),
       ...gentleRamp(toward(34, h, 21, 0, -1), { length: run, width: 10 }),
-      deck(29, 39, 21 - run, 21, h, 'podium'),
+      deck(29, 39, 21 - run, 21, h, 'podium', h - SLAB),
       ...PLANKS.map((v) => deck(-38, -30, v - 7, v + 7, h + 0.5)),
     );
   } else {
@@ -148,7 +151,7 @@ function siteBlock(cell: Cell, random: Random): Shape[] {
     const rise = 42 * Math.tan((16 * Math.PI) / 180);
     shapes.push(
       deck(-47, -21, -47, -21, h + rise),
-      deck(-39, -29, -21, 21, h, 'podium'),
+      deck(-39, -29, -21, 21, h, 'podium', h - SLAB),
       ...gentleRamp(toward(-34, h, 21, 0, -1), { length: 42, width: 10, angleDeg: 16 }),
       ...surfRamp(toward(-21, h + 3, -34, 1, 0), { length: 42, width: 10, fall: 3 }),
       ...PLANKS.map((v) => deck(30, 38, v - 7, v + 7, h + 0.5)),

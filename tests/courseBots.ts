@@ -2,6 +2,7 @@ import type { Session } from '../src/game/session';
 import type { CollisionWorld } from '../src/physics/collisionWorld';
 import { NO_INPUT, type Player, type PlayerInput } from '../src/physics/player';
 import { addScaled, vec3, type Vec3 } from '../src/physics/vec3';
+import { TRIAL_LIFT } from '../src/world/trialZone';
 
 const DT = 1 / 120;
 const toward = (from: Vec3, to: Vec3) => {
@@ -65,9 +66,9 @@ export function driveSafeRoute(
     let { yaw } = toward(vec3(p.x, 0, p.z), path[leg]!);
     // 벽(+Z) 쪽으로 살짝 비스듬히 뛰어 벽에 붙고, 건너편이 가까워지면 벽을 찬다.
     const wallLane = crossing === 'wall' && leg === 3 && p.x > -67 && p.x < -30;
-    if (wallLane) yaw = -Math.PI / 2 - 0.15;
+    if (wallLane) yaw = -Math.PI / 2 - 0.25;
     const kick = player.wallNormal !== null && p.x > -40;
-    const short = crossing === 'wall' && crossingStreet && !player.grounded && !player.wallNormal && player.velocity.y < 0 && p.y < 5;
+    const short = crossing === 'wall' && crossingStreet && !player.grounded && !player.wallNormal && player.velocity.y < 0 && p.y < 5 + TRIAL_LIFT;
     const ahead = vec3(p.x - Math.sin(yaw) * 0.7, p.y + 1, p.z - Math.cos(yaw) * 0.7);
     const atEdge = player.grounded && world.raycast(ahead, vec3(0, -1, 0), 2.2) === null;
     const eye = addScaled(p, vec3(0, 1, 0), 1.65);
@@ -78,7 +79,7 @@ export function driveSafeRoute(
       // 벽을 찬 뒤에도 건너편에 못 미치면 더블점프로 잇는다.
       jumpPressed: atEdge || kick || short,
       hooks: { left: swing, right: false },
-      aim: toward(eye, vec3(-40, 37, -82)),
+      aim: toward(eye, vec3(-40, 37 + TRIAL_LIFT, -82)),
     };
   });
 }
@@ -92,7 +93,7 @@ export interface FastPlan {
 
 /** 서핑 경사를 탄 뒤 빌딩 세 개에 차례로 로프를 걸어 도착점으로 간다. */
 export function driveFastRoute(session: Session, player: Player, plan: FastPlan): BotResult {
-  const hooks = [vec3(-10, 34, 14.9), vec3(25.1, 42, 6), vec3(39.9, 34, -36)];
+  const hooks = [vec3(-10, 34 + TRIAL_LIFT, 14.9), vec3(25.1, 42 + TRIAL_LIFT, 6), vec3(39.9, 34 + TRIAL_LIFT, -36)];
   const hands = ['left', 'right', 'left'] as const;
   const SE = -Math.PI / 4;
   const forwardOf = (p: Vec3) => (p.x - p.z) * Math.SQRT1_2;
@@ -108,7 +109,7 @@ export function driveFastRoute(session: Session, player: Player, plan: FastPlan)
         return { forward: 1, yaw: SE - Math.max(-1, Math.min(1, offLine * 0.5)) };
       }
       // 경사면(왼쪽) 쪽을 눌러 높이를 유지한다.
-      return { yaw: SE, right: p.y < plan.height ? -Math.sign(sideOf(p)) : 0 };
+      return { yaw: SE, right: p.y < plan.height + TRIAL_LIFT ? -Math.sign(sideOf(p)) : 0 };
     }
     const target = hooks[next];
     if (!target) return { forward: 1, yaw: toward(vec3(p.x, 0, p.z), vec3(78, 0, -84)).yaw, jumpPressed: player.grounded };

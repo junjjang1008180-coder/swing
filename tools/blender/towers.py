@@ -6,36 +6,12 @@ tower-body 위에 폭이 6m 좁은 tower-top이 올라가, 둘레에 3m짜리 �
 """
 import kit
 import offices
-from kit import WALL, Builder, export, make_material, rgb  # noqa: F401
-from offices import BAY, REPEAT, Style, build_corners, build_roof, floor_lines, glass_facade
+from kit import Builder, export, make_material, rgb  # noqa: F401
+from offices import Style, build_corners, build_roof, floor_lines, glass_facade, tall_floors
 
 BODY_LOBBY = 5.0
 PARAPET = 1.2
 TOP_BASE = 0.6
-
-
-def tall_floors(wall, style):
-    """층마다 무늬의 다른 자리를 골라, 높은 벽에서도 같은 창이 되풀이되어 보이지 않게 한다."""
-    depth = 0.2
-    left, right = style.left, style.right
-    levels = floor_lines(style)
-    start = None
-    for i, (z0, z1) in enumerate(zip(levels, levels[1:])):
-        if i in style.louvers:
-            for u0, u1 in zip(style.lines, style.lines[1:]):
-                wall.patch("louver", u0, u1, z0, z1)
-        else:
-            if start is None:
-                start = z0
-            row, shift = kit.rng.integers(0, REPEAT, 2)
-            uv = lambda u, v: ((u - left) / (BAY * REPEAT) + shift / REPEAT, (row + v) / REPEAT)
-            wall.body.face(wall.quad(left, right, z0, z1, depth), [uv(left, 0), uv(right, 0), uv(right, 1), uv(left, 1)], WALL)
-        ends = i + 1 == style.floors or i + 1 in style.louvers
-        if ends and start is not None:
-            wall.reveal(left, right, start, z1, depth)
-            for k in range(1, style.groups[-1]):
-                wall.fin(left + k * BAY, 0.14, start, z1, depth)
-            start = None
 
 
 def build_top_walls(body, style):
@@ -105,12 +81,12 @@ TEAL = ((rgb(26, 62, 70), rgb(92, 148, 150)), rgb(34, 58, 66), rgb(150, 164, 164
 NAVY = ((rgb(24, 34, 62), rgb(82, 104, 154)), rgb(28, 36, 58), rgb(164, 172, 188), rgb(120, 128, 146))
 
 STYLES = {
-    "tower-body-1": body_style(19, 4, (), *BRONZE),
-    "tower-body-2": body_style(27, 6, (), *BRONZE),
-    "tower-body-3": body_style(38, 10, (), *TEAL),
-    "tower-body-4": body_style(54, 14, (7,), *TEAL),
-    "tower-body-5": body_style(76, 21, (7, 15), *NAVY),
-    "tower-body-6": body_style(100, 28, (7, 15, 23), *NAVY),
+    "tower-body-1": body_style(54, 14, (7,), *BRONZE),
+    "tower-body-2": body_style(66, 18, (9,), *BRONZE),
+    "tower-body-3": body_style(80, 22, (7, 15), *TEAL),
+    "tower-body-4": body_style(95, 26, (8, 17), *TEAL),
+    "tower-body-5": body_style(115, 32, (8, 16, 24), *NAVY),
+    "tower-body-6": body_style(145, 41, (10, 20, 30), *NAVY),
     "tower-top-low": top_style(11.5, 3),
     "tower-top-high": top_style(14.5, 4),
 }

@@ -3,10 +3,13 @@ import { createFloor } from './floor';
 import { gentleRamp, launchRamp, surfRamp } from './ramps';
 import type { Arrow, BoxShape, Scene, Shape } from './shapes';
 
+/** 둘레의 빌딩과 어울리게 시험 구역 전체를 들어 올린 높이(m). 아래의 높이는 모두 이 위에서 잰다. */
+export const TRIAL_LIFT = 24;
+
 /** x, z 범위와 옥상 높이로 건물을 만든다. */
 const roof = (x0: number, x1: number, z0: number, z1: number, height: number): BoxShape => ({
   base: { x: (x0 + x1) / 2, y: 0, z: (z0 + z1) / 2 },
-  size: { x: x1 - x0, y: height, z: z1 - z0 },
+  size: { x: x1 - x0, y: height + TRIAL_LIFT, z: z1 - z0 },
 });
 
 const tower = (x: number, z: number, size: number, height: number): BoxShape =>
@@ -15,7 +18,8 @@ const tower = (x: number, z: number, size: number, height: number): BoxShape =>
 const NORTH = 0;
 const EAST = -Math.PI / 2;
 const NORTH_EAST = -Math.PI / 4;
-const at = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
+const at = (x: number, y: number, z: number): Vec3 => ({ x, y: y + TRIAL_LIFT, z });
+const sized = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 const safe = (x: number, y: number, z: number, yaw: number): Arrow => ({ at: at(x, y, z), yaw, route: 'safe' });
 const fast = (x: number, y: number, z: number, yaw: number): Arrow => ({ at: at(x, y, z), yaw, route: 'fast' });
 
@@ -38,11 +42,11 @@ const buildings: readonly Shape[] = [
   ...launchRamp({ at: at(-75, 10, -7) }, { length: 10, width: 10, angleDeg: 25 }),
   roof(-84, -60, -92, -24, 8),
   // 안전한 길 3: 크레인 팔에 로프를 걸고 큰길을 건넌다 (로프)
-  { base: at(-40, 36, -83), size: at(4, 3, 30) },
+  { base: at(-40, 36, -83), size: sized(4, 3, 30) },
   roof(-43, -37, -100, -94, 36),
   roof(-30, 10, -92, -70, 2.5),
   // 같은 큰길을 로프 없이 건너는 방법: 남쪽 광고판 벽을 달린 뒤 벽을 차고 뛴다 (벽)
-  { base: at(-41, 2, -69.25), size: at(34, 17, 1.5) },
+  { base: at(-41, 2, -69.25), size: sized(34, 17, 1.5) },
   // 안전한 길 4: 도착점까지 버니합
   roof(14.5, 32, -92, -70, 3.5),
   roof(36.5, 54.5, -92, -70, 4.5),

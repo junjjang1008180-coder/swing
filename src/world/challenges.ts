@@ -51,7 +51,7 @@ function canCross(from: BoxShape, to: BoxShape): boolean {
   const gap = gapBetween(from, to);
   const rise = topOf(to) - topOf(from);
   const hasMast = to.look === 'office' || to.look === 'tower';
-  return (gap <= 7.5 && rise <= 1.5) || (hasMast && gap <= 28.5 && rise <= 20);
+  return (gap <= 7.5 && rise <= 1.5) || (hasMast && gap <= 28.5 && rise <= 30);
 }
 
 /** 옥상 위에서 다음 옥상 쪽으로 조금 나간 자리. 한가운데의 통신탑을 피한다. */

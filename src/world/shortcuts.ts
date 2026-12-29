@@ -3,6 +3,8 @@ import { gentleRamp, launchRamp, surfRamp } from './ramps';
 import { isRoof, topOf } from './roofs';
 import type { BoxShape, Shape, Shortcut } from './shapes';
 
+/** 공중에 뜬 발판의 두께 */
+const SLAB = 1.5;
 /** 큰길 한가운데에서 살짝 비켜, 한 지름길의 조각이 모두 같은 청크에 들어가게 한다. */
 const OFF_CENTER = 0.25;
 
@@ -49,12 +51,12 @@ function build({ kind, along, street, from, direction, fall = 0 }: Plan, roofs: 
     return along === 'x' ? vec3(at, y, lane) : vec3(lane, y, at);
   };
   const yaw = along === 'x' ? -direction * (Math.PI / 2) : direction === -1 ? 0 : Math.PI;
-  const deck = (start: number, end: number, width: number, top: number, bottom = 0): BoxShape => {
+  const deck = (start: number, end: number, width: number, top: number): BoxShape => {
     const { x, z } = place((start + end) / 2, 0);
     const length = end - start;
     return {
-      base: vec3(x, bottom, z),
-      size: along === 'x' ? vec3(length, top - bottom, width) : vec3(width, top - bottom, length),
+      base: vec3(x, top - SLAB, z),
+      size: along === 'x' ? vec3(length, SLAB, width) : vec3(width, SLAB, length),
       look: 'hidden',
     };
   };

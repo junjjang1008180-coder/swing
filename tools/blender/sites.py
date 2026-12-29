@@ -259,16 +259,16 @@ DECK = dict(
     decorate=True,
 )
 STYLES = {
-    # 3층까지 올린 콘크리트 골조
-    "site-deck": Style(height=10.5, levels=3, **DECK),
-    # 6층 골조
-    "site-deck-high": Style(height=22.5, levels=6, **DECK),
+    # 10층까지 올린 콘크리트 골조
+    "site-deck": Style(height=35.5, levels=10, **DECK),
+    # 13층 골조
+    "site-deck-high": Style(height=47.5, levels=13, **DECK),
     # 그물을 두른 비계 위의 나무 발판
     "site-plank": Style(
         width=14,
         depth=8,
-        height=11.5,
-        levels=5,
+        height=36.5,
+        levels=15,
         bay=2.3,
         band=(0.2, "board"),
         post=(0.12, "steel"),
@@ -282,8 +282,8 @@ STYLES = {
     "site-bridge": Style(
         width=10,
         depth=7,
-        height=14.5,
-        levels=4,
+        height=39.5,
+        levels=11,
         bay=3.4,
         band=(0.45, "primer"),
         post=(0.45, "primer"),

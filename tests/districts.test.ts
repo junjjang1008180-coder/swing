@@ -6,7 +6,8 @@ import { vec3 } from '../src/physics/vec3';
 import { city } from '../src/world/city';
 import { districtAt, districts, type DistrictId } from '../src/world/districts';
 import { gapBetween, topOf } from '../src/world/roofs';
-import { isRamp } from '../src/world/shapes';
+import { isRamp, type BoxShape } from '../src/world/shapes';
+import { trialZone } from '../src/world/trialZone';
 import { splitIntoChunks } from '../src/world/chunks';
 import { hop, mastOf, own, roofs, shortcutShapes, spawnRoof, toward } from './roofBot';
 
@@ -37,8 +38,25 @@ describe('네 구역', () => {
 
   it('높이가 주택가, 공사장, 도심, 초고층 순서로 확실히 높아진다', () => {
     expect(height('site')).toBeGreaterThan(height('home'));
-    expect(height('office')).toBeGreaterThan(height('site') * 2);
+    expect(height('office')).toBeGreaterThan(height('site') * 1.5);
     expect(height('tower')).toBeGreaterThan(height('office') * 1.6);
+  });
+
+  it('가장 낮은 옥상도 8층 높이(28m)를 넘고, 가장 높은 옥상은 170m를 넘는다', () => {
+    const heights = roofs.map(topOf);
+    expect(Math.min(...heights)).toBeGreaterThan(28);
+    expect(Math.max(...heights)).toBeGreaterThan(170);
+  });
+
+  it('가운데 시험 구역의 건물도 주택가 빌딩만큼 높이에서 시작한다', () => {
+    const middle = trialZone.shapes.filter((s): s is BoxShape => !isRamp(s) && !s.road && s.base.y === 0);
+    expect(Math.min(...middle.map(topOf))).toBeGreaterThan(25);
+  });
+
+  it('건물이 아닌 다리와 지름길 발판은 땅까지 내려오는 벽이 아니라 얇은 판이다', () => {
+    const slabs = own.filter((s): s is BoxShape => !isRamp(s) && (s.look === 'hidden' || (s.look === 'podium' && s.size.x * s.size.z < 800)));
+    expect(slabs.length).toBeGreaterThan(40);
+    expect(slabs.filter(({ size }) => size.y > 2)).toEqual([]);
   });
 
   it('주택가는 달려서 뛸 수 있는 간격, 도심과 초고층은 로프가 필요한 간격이다', () => {

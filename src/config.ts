@@ -84,18 +84,18 @@ export const config = {
     /** 시작 위치. 여기서 가장 가까운 주택가 옥상에서 시작한다. */
     start: { x: -200, z: 260 },
     /** street는 청크 사이 큰길, alley는 필지 사이 골목의 너비. lots는 청크 한 변의 필지 수 */
-    home: { street: 7, alley: 4.5, lots: 4, base: 9, hill: 2.5, uneven: 1 },
-    office: { street: 22, alley: 17, lots: 2, base: 26, uneven: 8, mastHeight: 16 },
-    site: { base: 10, craneHeight: 28 },
-    tower: { street: 22, alley: 18, lots: 2, base: 32, peak: 120, uneven: 7, mastHeight: 16, ledge: 3 },
+    home: { street: 7, alley: 4.5, lots: 4, base: 34, hill: 3, uneven: 1 },
+    office: { street: 22, alley: 17, lots: 2, base: 56, uneven: 10, mastHeight: 16 },
+    site: { base: 35, craneHeight: 28 },
+    tower: { street: 22, alley: 18, lots: 2, base: 62, peak: 185, uneven: 7, mastHeight: 16, ledge: 3 },
     /** 큰길 쪽 건물 벽에 붙이는 경사면. bottom은 아래쪽 모서리의 높이이고, 초고층만 그 자리의 평균 건물 높이에서 뺀다. */
     wallRail: {
       angleDeg: 60,
       /** 벽이 큰길 한가운데에서 이만큼 안에 있어야 붙인다. */
       reach: 13,
-      home: { width: 1.8, bottom: 3 },
-      office: { width: 3.5, bottom: 13 },
-      site: { width: 1.8, bottom: 4 },
+      home: { width: 1.8, bottom: 27 },
+      office: { width: 3.5, bottom: 43 },
+      site: { width: 1.8, bottom: 29 },
       tower: { width: 3.5, bottom: 30 },
     },
   },
@@ -129,9 +129,9 @@ export const config = {
   rope: {
     maxLength: 60,
     minLength: 4,
-    reelSpeed: 12,
+    reelSpeed: 22,
     /** 감는 속도가 붙는 빠르기(m/s²). 갑자기 튀지 않게 한다. */
-    reelAccel: 60,
+    reelAccel: 110,
     /** 화면 중앙이 빗나갔을 때 손 쪽으로 더 찾는 각도 */
     assistDeg: 15,
     /** 조금 일찍 눌렀을 때 계속 걸 곳을 찾는 시간 */

@@ -1,12 +1,12 @@
 """건물 모델을 만드는 공용 도구: 텍스처, 도형, 장면, 내보내기.
 
-블렌더 안에서 쓰는 법(homes.py, offices.py, towers.py, sites.py, antenna.py,
+블렌더 안에서 쓰는 법(midrises.py, offices.py, towers.py, sites.py, antenna.py,
 cranes.py가 모두 같다):
 
     import sys; sys.path.insert(0, "<이 폴더>")
-    import homes
-    homes.make("home-mid")               # 같은 이름의 장면에 모델을 만든다
-    homes.export("<...>/home-mid.glb")   # 그 장면만 내보낸다
+    import midrises
+    midrises.make("home-mid")               # 같은 이름의 장면에 모델을 만든다
+    midrises.export("<...>/home-mid.glb")   # 그 장면만 내보낸다
 """
 import math
 

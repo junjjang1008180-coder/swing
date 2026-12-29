@@ -27,7 +27,7 @@ def lattice(body, at, start, end, panels):
 
 
 def mast(body, deco):
-    height = 38.5
+    height = 63.5
     inner = HALF - CORE
     body.box((-inner, -inner, 0), (inner, inner, height - 0.1), "core")
     for x in (-HALF, HALF - POST):
@@ -40,7 +40,7 @@ def mast(body, deco):
             inward = HALF - depth
             return [(-v, -inward, u), (inward, -v, u), (v, inward, u), (-inward, v, u)][side]
 
-        lattice(body, at, 0, height - 0.4, 14)
+        lattice(body, at, 0, height - 0.4, 23)
 
 
 def arm(body, deco):
