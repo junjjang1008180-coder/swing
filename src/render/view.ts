@@ -64,8 +64,8 @@ export class View {
   private readonly character = new Character();
   private readonly hand = new THREE.Vector3();
   private readonly ropes = {
-    left: new RopeView(-1, 0xffd23c),
-    right: new RopeView(1, 0x39d4ff),
+    left: new RopeView(-1, config.laser.colors.left),
+    right: new RopeView(1, config.laser.colors.right),
   };
 
   constructor(

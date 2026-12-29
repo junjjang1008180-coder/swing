@@ -233,6 +233,7 @@ export const config = {
     /** 놓은 뒤 사라지는 시간과 꽂히는 순간 번쩍이는 시간(초) */
     fadeTime: 0.15,
     flashTime: 0.2,
+    colors: { left: 0xffd23c, right: 0x39d4ff },
   },
   hud: {
     /** 버니합 증감 표시 시간 */
