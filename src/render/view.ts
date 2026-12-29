@@ -9,6 +9,8 @@ import { addScaled, length, vec3, type Vec3 } from '../physics/vec3';
 import type { Chunk } from '../world/chunks';
 import type { Arrow, Scene, Zone } from '../world/shapes';
 import { useRadialFog } from './boxMaterial';
+import { loadModels } from './modelLibrary';
+import { createSky, Sunlight, useSkyFog } from './sky';
 import { ChallengeView } from './challengeView';
 import { Character } from './character';
 import { ChunkView } from './chunkView';
@@ -20,8 +22,6 @@ import { lineStrength, SpeedLines } from './speedLines';
 /** 고스트가 이보다 가까우면 시야를 가리므로 숨긴다(m). */
 const GHOST_HIDE_DISTANCE = 1.5;
 const NO_ROPES = { left: null, right: null };
-
-const SKY_COLOR = 0xb8c4d0;
 
 /** 한 화면을 그리는 데 필요한 상태 */
 export interface ViewFrame {
@@ -50,6 +50,7 @@ export class View {
   );
 
   private readonly chunks: readonly ChunkView[];
+  private readonly sunlight: Sunlight;
   private readonly collectibles?: CollectibleView;
   private readonly challenges?: ChallengeView;
   private readonly ghost?: Character;
@@ -74,12 +75,10 @@ export class View {
     const { floor, course, arrows = [] } = scene;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     useRadialFog();
-    this.scene.background = new THREE.Color(SKY_COLOR);
-    this.scene.fog = new THREE.Fog(SKY_COLOR, config.view.fogNear, config.view.fogFar);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667077, 1.8));
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(30, 60, 20);
-    this.scene.add(sun);
+    useSkyFog();
+    this.scene.fog = new THREE.Fog(config.sky.horizon, config.view.fogNear, config.view.fogFar);
+    this.sunlight = new Sunlight(this.renderer);
+    this.scene.add(createSky(), this.sunlight.object);
 
     this.chunks = chunks.map((chunk) => new ChunkView(chunk));
     this.scene.add(...this.chunks.map(({ object }) => object));
@@ -115,6 +114,14 @@ export class View {
     window.addEventListener('resize', () => this.resize());
   }
 
+  /** 준비된 GLB가 있으면 회색 도형을 바꾼다. 게임은 기다리지 않고 회색 도형으로 시작한다. */
+  async loadModels(): Promise<void> {
+    const models = await loadModels();
+    if (models.size === 0) return;
+    for (const chunk of this.chunks) chunk.useModels(models);
+    this.sunlight.refresh();
+  }
+
   get drawCalls(): number {
     return this.renderer.info.render.calls;
   }
@@ -133,6 +140,7 @@ export class View {
     const strength = config.options.speedLines ? lineStrength(velocity, yaw, pitch) : 0;
     this.lines.update(strength, this.camera.aspect, frameTime);
     for (const chunk of this.chunks) chunk.update(camera);
+    this.sunlight.update(feet);
     this.collectibles?.update(camera, frameTime);
     this.challenges?.update();
     this.updateGhost(frame, frameTime);

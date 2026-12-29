@@ -121,7 +121,7 @@ export const config = {
     /** 이 거리까지 벽면 눈금을 그린다. 더 멀면 단순한 상자로 바꾼다. */
     nearDistance: 160,
     /** 안개가 끼기 시작하는 거리와 완전히 가리는 거리. 가려진 청크는 그리지 않는다. */
-    fogNear: 150,
+    fogNear: 110,
     fogFar: 480,
     near: 0.05,
     far: 1500,
@@ -129,6 +129,32 @@ export const config = {
     mouseSensitivity: 0.0022,
     maxPitchDeg: 89,
     maxPixelRatio: 2,
+  },
+  /** 해 질 녘의 하늘과 햇빛 */
+  sky: {
+    /** 해의 높이와 방향. 방향은 북쪽(-Z)에서 시계 방향으로 잰 각도다. */
+    sunElevationDeg: 20,
+    sunAzimuthDeg: 292,
+    sunColor: 0xffb070,
+    sunIntensity: 3.6,
+    /** 그늘을 밝히는 하늘빛과 바닥빛 */
+    ambientSky: 0xb9c3ea,
+    ambientGround: 0x8a7468,
+    ambientIntensity: 2.1,
+    /** 하늘색: 꼭대기, 지평선, 해 쪽 지평선, 해 둘레의 빛 */
+    top: 0x4f6390,
+    horizon: 0xb3a0b4,
+    sunHorizon: 0xf5b98a,
+    glow: 0xffb060,
+  },
+  shadow: {
+    /** 플레이어 둘레로 그림자를 그리는 거리(m)와 그림자 그림의 크기 */
+    range: 190,
+    mapSize: 4096,
+    /** 해 쪽으로 그림자를 만드는 건물을 찾는 깊이 */
+    depth: 900,
+    /** 이만큼 움직일 때마다 그림자를 다시 그린다. */
+    step: 20,
   },
   /** 화면 가장자리의 속도선. 속도는 m/s */
   speedLines: { fromSpeed: 14, fullSpeed: 36, opacity: 0.4 },

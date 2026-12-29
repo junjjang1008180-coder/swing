@@ -66,6 +66,7 @@ async function start(): Promise<void> {
   };
   const challenges = scene.challenges && new ChallengeMode(scene.challenges, store, recordKey);
   const view = new View(canvas, scene, chunks, collection, challenges?.run);
+  void view.loadModels();
   const stats = new DebugStats(element('stats'));
   const speedometer = new Speedometer(element('hud'), config.hud, config.options);
   const menu = new PauseMenu(element('menu'), config.options, saveOptions, sceneLinks);

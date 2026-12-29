@@ -19,6 +19,9 @@ export function rampMesh(ramps: readonly RampShape[], color: number): THREE.Obje
   const material = new THREE.MeshStandardMaterial({
     color,
     roughness: 0.8,
+    // 그늘에서도 배경보다 눈에 띄게 한다.
+    emissive: color,
+    emissiveIntensity: 0.25,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
@@ -27,5 +30,8 @@ export function rampMesh(ramps: readonly RampShape[], color: number): THREE.Obje
     new THREE.EdgesGeometry(geometry, 1),
     new THREE.LineBasicMaterial({ color: 0x2b2b2b }),
   );
-  return new THREE.Group().add(new THREE.Mesh(geometry, material), lines);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return new THREE.Group().add(mesh, lines);
 }

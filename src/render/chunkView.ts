@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { Vec3 } from '../physics/vec3';
 import { chunkDetail, distanceToChunk, type Chunk } from '../world/chunks';
 import { isRamp, type BoxLook, type BoxShape, type RampKind } from '../world/shapes';
+import { matchKind, type KindMatch } from '../world/buildingKinds';
 import { gridMaterial } from './boxMaterial';
+import type { Model, Models } from './modelLibrary';
+import { placeModel } from './modelPlacement';
 import { rampMesh } from './rampMesh';
 
 const BUILDING_COLOR = 0x8c8c8c;
@@ -16,6 +19,7 @@ const LOOK_COLORS: Record<BoxLook, number> = {
   mast: 0xf2c230,
   hidden: 0x5b6b62,
 };
+const MAST_BOOST = 2;
 const colorOf = ({ road, look }: BoxShape): number =>
   road ? ROAD_COLOR : look ? LOOK_COLORS[look] : BUILDING_COLOR;
 const ROAD_COLOR = 0x4a4d52;
@@ -53,10 +57,35 @@ function instancedBoxes(
     mesh.setMatrixAt(i, matrix);
   });
   const color = new THREE.Color();
-  if (colored) boxes.forEach((box, i) => mesh.setColorAt(i, color.setHex(colorOf(box))));
+  if (colored) {
+    boxes.forEach((box, i) => {
+      color.setHex(colorOf(box));
+      // 로프를 거는 구조물은 그늘에서도 눈에 띄게 밝힌다.
+      if (box.look === 'mast') color.multiplyScalar(MAST_BOOST);
+      mesh.setColorAt(i, color);
+    });
+  }
   // 화면 밖이면 그리지 않도록 상자 전체를 감싸는 범위를 구해 둔다.
   mesh.computeBoundingSphere();
+  mesh.castShadow = material !== roadMaterial;
+  mesh.receiveShadow = true;
   return mesh;
+}
+
+/** 같은 종류의 건물을 모델로 그린다. 재질마다 한 번에 그린다. */
+function instancedModel(
+  model: Model,
+  places: readonly { box: BoxShape; match: KindMatch }[],
+): THREE.InstancedMesh[] {
+  const matrix = new THREE.Matrix4();
+  return model.map(({ geometry, material }) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, places.length);
+    places.forEach(({ box, match }, i) => mesh.setMatrixAt(i, placeModel(box, match, matrix)));
+    mesh.computeBoundingSphere();
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  });
 }
 
 /** 청크 하나의 화면 모양. 거리에 따라 자세한 모양과 단순한 모양을 바꾼다. */
@@ -64,13 +93,15 @@ export class ChunkView {
   readonly object = new THREE.Group();
   private readonly near = new THREE.Group();
   private readonly far = new THREE.Group();
+  /** 가까이에서 보이는 건물. 모델을 불러오면 다시 만든다. */
+  private readonly buildings = new THREE.Group();
 
   constructor(private readonly chunk: Chunk) {
     const boxes = chunk.shapes.filter((shape): shape is BoxShape => !isRamp(shape));
     const roads = boxes.filter((box) => box.road);
-    const buildings = boxes.filter((box) => !box.road);
     if (roads.length > 0) this.near.add(instancedBoxes(roads, roadMaterial, false));
-    if (buildings.length > 0) this.near.add(instancedBoxes(buildings, buildingMaterial, true));
+    this.near.add(this.buildings);
+    this.useModels(new Map());
 
     if (boxes.length > 0) this.far.add(instancedBoxes(boxes, farMaterial, true));
     this.object.add(this.near, this.far);
@@ -80,6 +111,23 @@ export class ChunkView {
       const ramps = chunk.shapes.filter(isRamp).filter((shape) => shape.ramp === kind);
       if (ramps.length > 0) this.object.add(rampMesh(ramps, RAMP_COLORS[kind]));
     }
+  }
+
+  /** 모델이 있는 종류는 모델로, 나머지는 충돌 모양과 똑같은 회색 도형으로 그린다. */
+  useModels(models: Models): void {
+    for (const mesh of this.buildings.children) (mesh as THREE.InstancedMesh).dispose();
+    this.buildings.clear();
+    const plain: BoxShape[] = [];
+    const modeled = new Map<Model, { box: BoxShape; match: KindMatch }[]>();
+    for (const box of this.chunk.shapes) {
+      if (isRamp(box) || box.road) continue;
+      const match = matchKind(box);
+      const model = match && models.get(match.kind);
+      if (!model) plain.push(box);
+      else modeled.set(model, [...(modeled.get(model) ?? []), { box, match }]);
+    }
+    if (plain.length > 0) this.buildings.add(instancedBoxes(plain, buildingMaterial, true));
+    for (const [model, places] of modeled) this.buildings.add(...instancedModel(model, places));
   }
 
   update(camera: Vec3): void {
