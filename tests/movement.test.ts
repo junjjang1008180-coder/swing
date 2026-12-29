@@ -132,7 +132,7 @@ describe('버니합', () => {
     runUntilLanding(player);
     run(player, WINDOW * 2);
     jump(player);
-    expect(speedOf(player)).toBeLessThan(10);
+    expect(speedOf(player)).toBeLessThan(12);
     expect(player.lastBhop).toBeNull();
   });
 

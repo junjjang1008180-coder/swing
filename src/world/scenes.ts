@@ -4,9 +4,11 @@ import { rampPractice } from './rampPractice';
 import { ropePractice } from './ropePractice';
 import type { Scene } from './shapes';
 import { trialZone } from './trialZone';
+import { tutorialScene } from './tutorialScene';
 
 const scenes: Record<string, { text: string; scene: Scene }> = {
   city: { text: '도시', scene: city },
+  tutorial: { text: '튜토리얼 (처음이라면 여기부터)', scene: tutorialScene },
   trial: { text: '시험 구역', scene: trialZone },
   ropes: { text: '로프 연습장', scene: ropePractice },
   ramps: { text: '경사로 연습장', scene: rampPractice },

@@ -14,6 +14,8 @@ import { driveSafeRoute } from './courseBots';
 const DT = 1 / config.physics.hz;
 const HALF = config.city.size / 2;
 const chunks = splitIntoChunks(city.shapes);
+const overHole = ({ x, z }: Vec3) =>
+  city.holes!.some(({ min, max }) => x > min.x - 0.01 && x < max.x + 0.01 && z > min.z - 0.01 && z < max.z + 0.01);
 const isRoad = (shape: object) => 'road' in shape && shape.road === true;
 const trialShapes = new Set<unknown>(trialZone.shapes);
 const generated = city.shapes.filter(
@@ -35,12 +37,15 @@ describe('도시 배치', () => {
     expect(first).not.toEqual(createCity(8));
   });
 
-  it('1km x 1km가 100m 청크 100개로 나뉘고 빈틈없이 도로가 깔린다', () => {
+  it('1km x 1km가 100m 청크 100개로 나뉘고, 청크마다 자기 칸의 도로만 있다', () => {
     expect(chunks).toHaveLength(100);
     for (const chunk of chunks) {
       const roads = chunk.shapes.filter(isRoad) as BoxShape[];
-      expect(roads).toHaveLength(1);
-      expect(roads[0]!.size).toEqual(vec3(100, 1, 100));
+      expect(roads.length).toBeGreaterThan(0);
+      const [cellX, cellZ] = chunk.key.split(',').map((n) => Number(n) * 100) as [number, number];
+      for (const { minX, maxX, minZ, maxZ } of roads.map(sides)) {
+        expect(Math.min(minX - cellX, cellX + 100 - maxX, minZ - cellZ, cellZ + 100 - maxZ)).toBeGreaterThan(-1e-6);
+      }
     }
     expect(Math.min(...chunks.map(({ bounds }) => bounds.minX))).toBe(-HALF);
     expect(Math.max(...chunks.map(({ bounds }) => bounds.maxZ))).toBe(HALF);
@@ -110,7 +115,7 @@ describe('청크 충돌체', () => {
         (chunk) => distanceToChunk(p, chunk) <= config.rope.maxLength && !streamer.isLoaded(chunk),
       );
       expect(missing).toEqual([]);
-      expect(world.raycast(vec3(p.x, 200, p.z), vec3(0, -1, 0), 250)).not.toBeNull();
+      if (!overHole(p)) expect(world.raycast(vec3(p.x, 200, p.z), vec3(0, -1, 0), 250)).not.toBeNull();
       streamer.update(p);
     });
   });

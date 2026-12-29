@@ -81,17 +81,17 @@ describe('기록과 부활', () => {
     expect(finishIn(120)).toBe(run.best);
   });
 
-  it('도로에 떨어지면 마지막 옥상 안쪽에서 부활하고 시간은 계속 간다', () => {
+  it('도로에 떨어지면 마지막 옥상 안쪽의 하늘에서 떨어지고 시간은 계속 간다', () => {
     const { player, session } = setUp();
     player.teleport(vec3(-66.1, 19.05, 60));
     wait(session, 30);
     player.teleport(vec3(-63, 1, 60));
     const before = session.run!.time;
-    wait(session, 60);
-    expect(player.position.x).toBeCloseTo(-67.5, 2);
+    wait(session, 400);
+    expect(player.position.x).toBeCloseTo(-66 - config.fall.edgeMargin, 2);
     expect(player.position.y).toBeGreaterThan(18.9);
     expect(player.grounded).toBe(true);
-    expect(session.run!.time).toBeCloseTo(before + 60 * DT, 5);
+    expect(session.run!.time).toBeCloseTo(before + 400 * DT, 5);
   });
 
   it('부활하거나 재시작하면 로프가 풀리고, 누르고 있던 버튼으로는 다시 걸리지 않는다', () => {

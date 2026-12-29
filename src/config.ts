@@ -15,9 +15,15 @@ export const config = {
     eyeHeight: 1.65,
     runSpeed: 11,
     gravity: 18,
-    jumpSpeed: 10,
-    groundAccel: 10,
-    friction: 6,
+    jumpSpeed: 12.5,
+    /** 공중에서 한 번 더 뛸 때의 위쪽 속도 */
+    doubleJumpSpeed: 11,
+    /** 작을수록 속도가 천천히 붙고, 방향을 바꿀 때 밀려난다. */
+    groundAccel: 5,
+    /** 작을수록 키를 놓은 뒤 멀리 미끄러진다. */
+    friction: 3,
+    /** 달리기보다 빠를 때 이동 키를 누르고 있으면 쓰는 마찰. 작을수록 속도가 오래 남는다. */
+    fastFriction: 1,
     /** 이보다 느리면 이 속도 기준으로 감속해 깔끔하게 멈춘다. */
     stopSpeed: 2,
     airAccel: 10,
@@ -82,6 +88,16 @@ export const config = {
     office: { street: 22, alley: 17, lots: 2, base: 26, uneven: 8, mastHeight: 16 },
     site: { base: 10, craneHeight: 28 },
     tower: { street: 22, alley: 18, lots: 2, base: 32, peak: 120, uneven: 7, mastHeight: 16, ledge: 3 },
+    /** 큰길 쪽 건물 벽에 붙이는 경사면. bottom은 아래쪽 모서리의 높이이고, 초고층만 그 자리의 평균 건물 높이에서 뺀다. */
+    wallRail: {
+      angleDeg: 60,
+      /** 벽이 큰길 한가운데에서 이만큼 안에 있어야 붙인다. */
+      reach: 13,
+      home: { width: 1.8, bottom: 3 },
+      office: { width: 3.5, bottom: 13 },
+      site: { width: 1.8, bottom: 4 },
+      tower: { width: 3.5, bottom: 30 },
+    },
   },
   /** 기록 도전의 빛기둥 */
   challenge: {
@@ -91,6 +107,15 @@ export const config = {
     above: 16,
     /** 다시 도전할 때 시작점에서 이만큼 움직이면 시간이 간다. */
     moveToStart: 0.3,
+  },
+  /** 도로에 닿거나 구멍으로 떨어졌을 때 */
+  fall: {
+    /** 구멍 아래로 이만큼 떨어지면 하늘로 옮긴다(m). */
+    depth: 40,
+    /** 마지막 옥상보다 이만큼 위의 하늘에서 다시 떨어진다(m). */
+    skyHeight: 40,
+    /** 옥상 가장자리에서 이만큼 안쪽에 떨어진다. 다시 달려서 뛸 거리를 준다(m). */
+    edgeMargin: 4,
   },
   /** 플레이어 주변 청크의 충돌체를 만들고 없애는 거리 */
   streaming: {
@@ -153,6 +178,8 @@ export const config = {
     /** 하늘색: 꼭대기, 지평선, 해 쪽 지평선, 해 둘레의 빛 */
     top: 0x4f6390,
     horizon: 0xb3a0b4,
+    /** 바닥의 구멍 너머로 보이는 깊은 곳의 색 */
+    abyss: 0x10152a,
     sunHorizon: 0xf5b98a,
     glow: 0xffb060,
   },

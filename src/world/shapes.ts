@@ -9,7 +9,7 @@ export type BoxLook = 'home' | 'office' | 'site' | 'tower' | 'podium' | 'mast' |
 export interface BoxShape {
   base: Vec3;
   size: Vec3;
-  /** 닿으면 마지막 옥상에서 부활하는 도로인지 */
+  /** 닿으면 마지막 옥상 위 하늘에서 다시 나타나는 도로인지 */
   road?: boolean;
   look?: BoxLook;
 }
@@ -52,6 +52,26 @@ export interface Shortcut {
   shapes: readonly Shape[];
 }
 
+/** 건물 벽에 붙어 빠르게 탈 수 있는 경사면 한 줄 */
+export interface WallRail {
+  /** 경사면 폭의 한가운데, 아래쪽 모서리 높이 */
+  start: Vec3;
+  end: Vec3;
+  /** 벽이 오른쪽에 오는 진행 방향 */
+  forward: Vec3;
+  shapes: readonly RampShape[];
+}
+
+/** 튜토리얼에서 배우는 기술 하나. 발판에 닿거나 횟수를 채우면 끝난다. */
+export interface Lesson {
+  id: string;
+  text: string;
+  reach?: BoxShape;
+  count?: { of: 'bhops' | 'falls'; times: number };
+  /** 갈고리를 걸 자리 */
+  hook?: Vec3;
+}
+
 export interface Scene {
   spawn: Vec3;
   course?: Course;
@@ -59,6 +79,10 @@ export interface Scene {
   /** 원점을 중심으로 거리 눈금을 그릴 바닥의 크기. 도로에는 눈금이 이미 있다. */
   floor?: { width: number; length: number };
   shapes: readonly Shape[];
+  /** 바닥에 뚫린 구멍. min과 max의 y는 바닥판의 아랫면과 윗면이다. */
+  holes?: readonly Zone[];
+  lessons?: readonly Lesson[];
+  wallRails?: readonly WallRail[];
   districts?: readonly District[];
   /** 시작 옥상에서 이웃 구역으로 가는 길 안내 */
   routes?: readonly (readonly BoxShape[])[];

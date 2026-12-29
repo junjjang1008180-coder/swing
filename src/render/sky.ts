@@ -56,6 +56,8 @@ export function createSky(): THREE.Mesh {
       void main() {
         vec3 direction = normalize(vDirection);
         vec3 sky = duskSky(direction);
+        // 구멍이 밝은 바닥처럼 보이지 않게, 아래를 볼수록 어둡게 한다.
+        sky = mix(sky, ${color(config.sky.abyss)}, smoothstep(0.03, 0.4, -direction.y));
         float disc = smoothstep(0.9993, 0.9997, dot(direction, SUN_DIRECTION));
         gl_FragColor = vec4(mix(sky, vec3(1.0, 0.95, 0.82), disc), 1.0);
       }`,

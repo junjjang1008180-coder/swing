@@ -6,6 +6,26 @@ export const topOf = ({ base, size }: BoxShape): number => base.y + size.y;
 export const isRoof = (shape: Shape): shape is BoxShape =>
   !isRamp(shape) && !shape.road && shape.look !== 'mast' && shape.look !== 'podium';
 
+/** (x, z) 둘레에서 가장 높은 모양의 높이. 아무것도 없으면 -Infinity. */
+export function highestAt(shapes: readonly Shape[], x: number, z: number, margin: number): number {
+  let highest = -Infinity;
+  for (const shape of shapes) {
+    if (isRamp(shape)) {
+      const points = shape.sections.flat();
+      const inside =
+        x > Math.min(...points.map((p) => p.x)) - margin && x < Math.max(...points.map((p) => p.x)) + margin &&
+        z > Math.min(...points.map((p) => p.z)) - margin && z < Math.max(...points.map((p) => p.z)) + margin;
+      if (inside) highest = Math.max(highest, ...points.map((p) => p.y));
+    } else if (
+      Math.abs(shape.base.x - x) < shape.size.x / 2 + margin &&
+      Math.abs(shape.base.z - z) < shape.size.z / 2 + margin
+    ) {
+      highest = Math.max(highest, topOf(shape));
+    }
+  }
+  return highest;
+}
+
 /** 위에서 볼 때 두 상자 사이의 거리. 겹치면 0. */
 export function gapBetween(a: BoxShape, b: BoxShape): number {
   return Math.hypot(

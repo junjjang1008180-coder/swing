@@ -73,6 +73,8 @@ export class Player {
   /** 밟고 있는 도형. 모서리에 걸쳤거나 공중이면 null. */
   ground: Shape | null = null;
   lastBhop: BhopResult | null = null;
+  /** 지금까지 한 더블점프 횟수 */
+  doubleJumps = 0;
   readonly ropes: Record<Hand, Rope | null> = { left: null, right: null };
 
   /** 밟고 있는 면. grounded일 때만 의미가 있다. */
@@ -86,6 +88,7 @@ export class Player {
   private ticksOnGround = Infinity;
   private ticksSinceJumpPress = Infinity;
   private lastJumpSpeed: number | null = null;
+  private canDoubleJump = true;
   private readonly ticksHooking: Record<Hand, number> = { left: 0, right: 0 };
 
   constructor(
@@ -131,11 +134,7 @@ export class Player {
     // 점프한 스텝에는 다시 바닥에 붙이지 않는다.
     const airborne = !this.grounded;
     if (airborne) {
-      if (this.ticksSinceJumpPress <= windowTicks && this.wallRun.canJump(dt)) {
-        this.velocity = this.wallRun.jump(this.velocity);
-        this.lastJumpSpeed = horizontalSpeed(this.velocity);
-        this.ticksSinceJumpPress = Infinity;
-      }
+      if (this.ticksSinceJumpPress <= windowTicks) this.jumpInAir(dt);
       if (this.wallRun.running) {
         this.velocity = this.wallRun.accelerate(this.velocity, s.runSpeed, s.groundAccel, dt);
       } else if (wishDir) {
@@ -215,6 +214,7 @@ export class Player {
     this.ticksOnGround = Infinity;
     this.ticksSinceJumpPress = Infinity;
     this.lastJumpSpeed = null;
+    this.canDoubleJump = true;
     this.wallRun.reset();
     this.surfAssist.reset();
     this.wallNormal = null;
@@ -241,7 +241,10 @@ export class Player {
       if (!this.ropes[hand] && searching) {
         const eye = addScaled(this.current, UP, this.settings.eyeHeight);
         const target = findHook(this.collider, eye, input.aim.yaw, input.aim.pitch, hand, rope);
-        if (target) this.ropes[hand] = new Rope(target.point, center, rope.minLength);
+        if (target) {
+          this.ropes[hand] = new Rope(target.point, center, rope.minLength);
+          this.canDoubleJump = true;
+        }
       }
     }
     reelRopes(this.activeRopes(), center, input.reel, rope, dt);
@@ -280,7 +283,8 @@ export class Player {
       this.velocity = addScaled(this.velocity, pull, dt);
     }
     if (!slippery && this.ticksOnGround >= windowTicks) {
-      this.velocity = applyFriction(this.velocity, s.friction, s.stopSpeed, dt);
+      const fast = wishDir !== null && length(this.velocity) > s.runSpeed;
+      this.velocity = applyFriction(this.velocity, fast ? s.fastFriction : s.friction, s.stopSpeed, dt);
     }
     if (along) {
       this.velocity = groundAccelerate(this.velocity, along, s.runSpeed, s.groundAccel, dt);
@@ -288,19 +292,56 @@ export class Player {
   }
 
   private jump(windowTicks: number): void {
-    const speed = horizontalSpeed(this.velocity);
-    if (this.ticksOnGround <= windowTicks && this.lastJumpSpeed !== null) {
-      this.lastBhop = {
-        count: (this.lastBhop?.count ?? 0) + 1,
-        gain: speed - this.lastJumpSpeed,
-      };
-    }
-    this.lastJumpSpeed = speed;
+    this.countBhop(this.ticksOnGround <= windowTicks);
     // 오르막에서 뛰면 올라가던 속도를 유지한 채 더한다.
     const rise = Math.max(0, this.velocity.y) + this.settings.jumpSpeed;
     this.velocity = vec3(this.velocity.x, rise, this.velocity.z);
     this.grounded = false;
     this.ticksSinceJumpPress = Infinity;
+  }
+
+  /** 점프할 때의 속도를 기억하고, 버니합으로 이어졌으면 지난 점프와 비교한다. */
+  private countBhop(chained: boolean): void {
+    const speed = horizontalSpeed(this.velocity);
+    if (chained && this.lastJumpSpeed !== null) {
+      this.lastBhop = { count: (this.lastBhop?.count ?? 0) + 1, gain: speed - this.lastJumpSpeed };
+    }
+    this.lastJumpSpeed = speed;
+  }
+
+  /** 벽 점프, 경사면에서 뛰기, 더블점프 순서로 할 수 있는 것을 한다. */
+  private jumpInAir(dt: number): void {
+    const s = this.settings;
+    if (this.wallRun.canJump(dt)) {
+      this.velocity = this.wallRun.jump(this.velocity);
+      this.lastJumpSpeed = horizontalSpeed(this.velocity);
+      this.canDoubleJump = true;
+    } else if (this.surfing) {
+      this.countBhop(true);
+      this.velocity = { ...this.velocity, y: Math.max(0, this.velocity.y) + s.jumpSpeed };
+      this.surfAssist.reset();
+      this.canDoubleJump = true;
+    } else {
+      const ready =
+        this.canDoubleJump && this.activeRopes().length === 0 && this.velocity.y < s.doubleJumpSpeed;
+      // 곧 착지한다면 버니합을 하려고 미리 누른 것이다.
+      if (!ready || this.isAboutToLand()) return;
+      this.velocity = { ...this.velocity, y: s.doubleJumpSpeed };
+      this.lastJumpSpeed = horizontalSpeed(this.velocity);
+      this.canDoubleJump = false;
+      this.doubleJumps++;
+    }
+    this.ticksSinceJumpPress = Infinity;
+  }
+
+  /** 버니합 판정 시간 안에 걸을 수 있는 면에 닿을지 */
+  private isAboutToLand(): boolean {
+    const { bhopWindow, gravity, capsuleHeight } = this.settings;
+    if (this.velocity.y >= 0) return false;
+    const center = addScaled(this.current, UP, capsuleHeight / 2);
+    const path = addScaled(scale(this.velocity, bhopWindow), UP, (-gravity * bhopWindow ** 2) / 2);
+    const hit = this.collider.sweep(center, path);
+    return hit !== null && this.isWalkable(hit);
   }
 
   /** 걸을 수 있는 면을 찾아 착지시키고, 바닥에서 skin만큼 띄운 위치를 돌려준다. */
@@ -359,6 +400,7 @@ export class Player {
 
   private standOn(hit: SweepHit, wasGrounded: boolean): void {
     this.grounded = true;
+    this.canDoubleJump = true;
     if (!wasGrounded) this.ticksOnGround = 0;
     this.groundNormal = hit.onFace ? hit.normal : UP;
     this.ground = hit.onFace ? hit.shape : null;

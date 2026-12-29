@@ -7,6 +7,7 @@ import { Moments } from './game/moments';
 import { fingerprint, recordVersion } from './game/recordVersion';
 import { SaveStore } from './game/saveStore';
 import { Session } from './game/session';
+import { TutorialCourse } from './game/tutorialCourse';
 import { Tutorial, type TutorialState } from './game/tutorial';
 import { Controls } from './input/controls';
 import { Look } from './input/look';
@@ -25,6 +26,7 @@ import { CityMap } from './ui/cityMap';
 import { CourseHud, formatTime } from './ui/courseHud';
 import { Crosshair } from './ui/crosshair';
 import { DebugStats } from './ui/debugStats';
+import { LessonHud } from './ui/lessonHud';
 import { LoadingScreen } from './ui/loadingScreen';
 import { PauseMenu } from './ui/pauseMenu';
 import { Speedometer } from './ui/speedometer';
@@ -86,6 +88,8 @@ async function start(): Promise<void> {
     challenges && new ChallengeHud(element('course'), challenges, () => store.failed);
   const map = collection && new CityMap(element('map'), scene, collection, challenges);
   const tutorial = new Tutorial();
+  const lessons = scene.lessons && new TutorialCourse(scene.lessons);
+  const lessonHud = lessons && new LessonHud(element('hint'));
   let mapOpened = false;
   // 조절 패널은 개발용이라 배포판에서는 빠진다.
   if (import.meta.env.DEV) {
@@ -125,6 +129,7 @@ async function start(): Promise<void> {
   const tutorialState = (): TutorialState => ({
     speed: horizontalSpeed(player.velocity),
     jumped: !player.grounded && player.velocity.y > 3,
+    doubleJumped: player.doubleJumps > 0,
     bhopped: player.lastBhop !== null,
     roped: player.ropes.left !== null || player.ropes.right !== null,
     reeling: controls.reel,
@@ -144,6 +149,7 @@ async function start(): Promise<void> {
         look.face(first, second);
       } else {
         session.restart();
+        lessons?.restart();
         look.reset();
       }
       steppedYaw = look.yaw;
@@ -185,6 +191,12 @@ async function start(): Promise<void> {
         store.addCollected(collection.keyOf(found));
         cityHud?.celebrate();
       }
+      const passed = lessons?.update({
+        ground: player.ground,
+        bhops: player.lastBhop?.count ?? 0,
+        falls: session.falls,
+      });
+      if (passed) lessonHud?.celebrate();
       if (collection) hint = tutorial.update(tutorialState(), dt);
     });
   };
@@ -253,6 +265,7 @@ async function start(): Promise<void> {
     const shownTime = stopped ? 0 : frameTime;
     challengeHud?.update(player.position, yaw, shownTime);
     cityHud?.update(districtAt(player.position), message(), shownTime, challenges?.run.active != null);
+    if (lessons) lessonHud?.update(lessons.text, shownTime);
     stats.update(frameTime, view.drawCalls);
     requestAnimationFrame(frame);
   };

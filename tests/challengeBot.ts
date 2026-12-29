@@ -79,10 +79,13 @@ export function playChallenge(world: CollisionWorld, challenge: Challenge, route
     }
     const swing = mast && (gapBetween(from, to) > 9 || topOf(to) - topOf(from) > 1.5);
     const ahead = vec3(p.x - Math.sin(yaw) * 0.6, p.y + 1, p.z - Math.cos(yaw) * 0.6);
+    // 건너는 중에 떨어지기 시작했는데 아직 다음 옥상 위가 아니면 한 번 더 뛴다.
+    const isOver = (roof: BoxShape) => Math.hypot(...offset(clampOnto(p, roof, 0), p)) < 0.01;
+    const short = airTicks > 0 && player.velocity.y < 0 && p.y < topOf(to) + 2.5 && !isOver(from) && !isOver(to);
     const input: Partial<PlayerInput> = {
       forward: 1,
       yaw,
-      jumpPressed: onLedge || (i > 5 && player.grounded && world.raycast(ahead, vec3(0, -1, 0), 1.5) === null),
+      jumpPressed: short || onLedge || (i > 5 && player.grounded && world.raycast(ahead, vec3(0, -1, 0), 1.5) === null),
     };
     if (swing) {
       const over = clampOnto(p, to, 0.6);

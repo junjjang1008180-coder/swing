@@ -6,6 +6,7 @@ import { vec3 } from '../src/physics/vec3';
 const idle: TutorialState = {
   speed: 0,
   jumped: false,
+  doubleJumped: false,
   bhopped: false,
   roped: false,
   reeling: false,
@@ -16,17 +17,18 @@ const idle: TutorialState = {
 };
 
 describe('기술 안내', () => {
-  it('주택가에서 달리기, 점프, 버니합, 지도를 차례로 알려 주고 해내면 넘어간다', () => {
+  it('주택가에서 달리기, 점프, 더블점프, 버니합, 지도를 차례로 알려 주고 해내면 넘어간다', () => {
     const tutorial = new Tutorial();
     const shown = [tutorial.update(idle, 0.1)];
-    for (const done of [{ speed: 11 }, { jumped: true }, { bhopped: true }, { mapOpened: true }]) {
+    for (const done of [{ speed: 11 }, { jumped: true }, { doubleJumped: true }, { bhopped: true }, { mapOpened: true }]) {
       shown.push(tutorial.update({ ...idle, ...done }, 0.1));
     }
     expect(shown[0]).toContain('WASD');
     expect(shown[1]).toContain('Space');
-    expect(shown[2]).toContain('착지');
-    expect(shown[3]).toContain('M');
-    expect(shown[4]).toBeNull();
+    expect(shown[2]).toContain('더블점프');
+    expect(shown[3]).toContain('착지');
+    expect(shown[4]).toContain('M');
+    expect(shown[5]).toBeNull();
   });
 
   it('처음 들어간 구역에 필요한 기술을 먼저 알려 준다', () => {
@@ -38,7 +40,7 @@ describe('기술 안내', () => {
 
   it('이미 해낸 기술은 안내하지 않는다', () => {
     const tutorial = new Tutorial();
-    tutorial.update({ ...idle, roped: true, reeling: true }, 0.1);
+    tutorial.update({ ...idle, roped: true, reeling: true, surfing: true }, 0.1);
     expect(tutorial.update({ ...idle, district: 'office' }, 0.1)).toBeNull();
   });
 

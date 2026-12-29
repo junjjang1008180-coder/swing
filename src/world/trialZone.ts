@@ -1,6 +1,7 @@
 import type { Vec3 } from '../physics/vec3';
+import { createFloor } from './floor';
 import { gentleRamp, launchRamp, surfRamp } from './ramps';
-import type { Arrow, BoxShape, Scene } from './shapes';
+import type { Arrow, BoxShape, Scene, Shape } from './shapes';
 
 /** x, z 범위와 옥상 높이로 건물을 만든다. */
 const roof = (x0: number, x1: number, z0: number, z1: number, height: number): BoxShape => ({
@@ -20,6 +21,51 @@ const fast = (x: number, y: number, z: number, yaw: number): Arrow => ({ at: at(
 
 const SLOPE_DROP = 8;
 const SLOPE_LENGTH = SLOPE_DROP / Math.tan((20 * Math.PI) / 180);
+
+const buildings: readonly Shape[] = [
+  // 출발 옥상
+  roof(-84, -58, 74, 100, 20),
+
+  // 안전한 길 1: 짧은 간격의 옥상 (버니합)
+  roof(-84, -66, 50, 70, 19),
+  roof(-84, -66, 25, 45.5, 18),
+  // 안전한 길 2: 내리막에서 가속해 점프대로 뛴다 (경사로)
+  roof(-84, -66, -17, 25, 10),
+  ...gentleRamp(
+    { at: at(-75, 10, 25 - SLOPE_LENGTH), yaw: Math.PI },
+    { length: SLOPE_LENGTH, width: 18 },
+  ),
+  ...launchRamp({ at: at(-75, 10, -7) }, { length: 10, width: 10, angleDeg: 25 }),
+  roof(-84, -60, -92, -24, 8),
+  // 안전한 길 3: 크레인 팔에 로프를 걸고 큰길을 건넌다 (로프)
+  { base: at(-40, 36, -83), size: at(4, 3, 30) },
+  roof(-43, -37, -100, -94, 36),
+  roof(-30, 10, -92, -70, 2.5),
+  // 같은 큰길을 로프 없이 건너는 방법: 남쪽 광고판 벽을 달린 뒤 벽을 차고 뛴다 (벽)
+  { base: at(-41, 2, -69.25), size: at(34, 17, 1.5) },
+  // 안전한 길 4: 도착점까지 버니합
+  roof(14.5, 32, -92, -70, 3.5),
+  roof(36.5, 54.5, -92, -70, 4.5),
+
+  // 빠른 길: 서핑 경사 -> 높은 빌딩 사이 로프 -> 옥상 하나를 딛고 도착
+  ...surfRamp({ at: at(-60, 8, 76), yaw: NORTH_EAST }, { length: 53, width: 12, fall: 7 }),
+  tower(-18, 6, 18, 45),
+  tower(34, 10, 18, 55),
+  tower(31, -43, 18, 45),
+  tower(62, -44, 20, 14),
+
+  // 도착 옥상
+  roof(60, 96, -100, -66, 5.5),
+
+  // 그 밖의 건물. 로프를 걸어 다른 길을 찾을 수 있다.
+  tower(-40, -20, 18, 32),
+  tower(0, 72, 20, 38),
+  tower(62, 62, 24, 42),
+  tower(80, 0, 18, 36),
+  tower(-8, -40, 16, 26),
+];
+
+const { roads, holes } = createFloor(200, buildings);
 
 /**
  * 200m x 200m 시험 구역. -Z가 북쪽(지도 위쪽), +X가 동쪽이다.
@@ -45,48 +91,6 @@ export const trialZone: Scene = {
     fast(-62, 20, 78, NORTH_EAST),
     fast(62, 14, -44, NORTH),
   ],
-  shapes: [
-    { base: at(0, -1, 0), size: at(200, 1, 200), road: true },
-
-    // 출발 옥상
-    roof(-84, -58, 74, 100, 20),
-
-    // 안전한 길 1: 짧은 간격의 옥상 (버니합)
-    roof(-84, -66, 50, 70, 19),
-    roof(-84, -66, 25, 45.5, 18),
-    // 안전한 길 2: 내리막에서 가속해 점프대로 뛴다 (경사로)
-    roof(-84, -66, -17, 25, 10),
-    ...gentleRamp(
-      { at: at(-75, 10, 25 - SLOPE_LENGTH), yaw: Math.PI },
-      { length: SLOPE_LENGTH, width: 18 },
-    ),
-    ...launchRamp({ at: at(-75, 10, -7) }, { length: 10, width: 10, angleDeg: 25 }),
-    roof(-84, -60, -92, -24, 8),
-    // 안전한 길 3: 크레인 팔에 로프를 걸고 큰길을 건넌다 (로프)
-    { base: at(-40, 36, -83), size: at(4, 3, 30) },
-    roof(-43, -37, -100, -94, 36),
-    roof(-30, 10, -92, -70, 2.5),
-    // 같은 큰길을 로프 없이 건너는 방법: 남쪽 광고판 벽을 달린 뒤 벽을 차고 뛴다 (벽)
-    { base: at(-41, 2, -69.25), size: at(34, 17, 1.5) },
-    // 안전한 길 4: 도착점까지 버니합
-    roof(14.5, 32, -92, -70, 3.5),
-    roof(36.5, 54.5, -92, -70, 4.5),
-
-    // 빠른 길: 서핑 경사 -> 높은 빌딩 사이 로프 -> 옥상 하나를 딛고 도착
-    ...surfRamp({ at: at(-60, 8, 76), yaw: NORTH_EAST }, { length: 53, width: 12, fall: 7 }),
-    tower(-18, 6, 18, 45),
-    tower(34, 10, 18, 55),
-    tower(31, -43, 18, 45),
-    tower(62, -44, 20, 14),
-
-    // 도착 옥상
-    roof(60, 96, -100, -66, 5.5),
-
-    // 그 밖의 건물. 로프를 걸어 다른 길을 찾을 수 있다.
-    tower(-40, -20, 18, 32),
-    tower(0, 72, 20, 38),
-    tower(62, 62, 24, 42),
-    tower(80, 0, 18, 36),
-    tower(-8, -40, 16, 26),
-  ],
+  shapes: [...roads, ...buildings],
+  holes,
 };

@@ -76,6 +76,9 @@ describe('벽 점프', () => {
       run(player, 1, { right: 1, forward: 0.3, jumpPressed: i % 6 === 0 });
       highest = Math.max(highest, player.position.y);
     }
-    expect(highest).toBeLessThan(35);
+    // 벽 점프 한 번과 그 앞뒤의 더블점프 두 번까지만 오른다.
+    const { doubleJumpSpeed, gravity } = config.player;
+    expect(highest).toBeLessThan(35 + doubleJumpSpeed ** 2 / gravity);
+    expect(player.position.y).toBeLessThan(highest - 5);
   });
 });

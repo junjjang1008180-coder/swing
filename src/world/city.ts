@@ -3,10 +3,12 @@ import { vec3, type Vec3 } from '../physics/vec3';
 import { blocks, type Random } from './blocks';
 import { createChallenges } from './challenges';
 import { districtAt, districts, type DistrictId } from './districts';
+import { createFloor } from './floor';
 import { gapBetween, isRoof, jumpRoute, topOf } from './roofs';
 import { isRamp, type Arrow, type BoxShape, type Scene, type Shape } from './shapes';
 import { createShortcuts } from './shortcuts';
 import { trialZone } from './trialZone';
+import { createWallRails } from './wallRails';
 
 /** 같은 시드에서 항상 같은 순서로 나오는 0 이상 1 미만의 난수(mulberry32) */
 function seededRandom(seed: number): Random {
@@ -89,14 +91,8 @@ export function createCity(seed: number): Scene {
   const { size, chunkSize, start } = config.city;
   const random = seededRandom(seed);
   const buildings: Shape[] = [];
-  const roads: Shape[] = [];
   for (let x = (chunkSize - size) / 2; x < size / 2; x += chunkSize) {
     for (let z = (chunkSize - size) / 2; z < size / 2; z += chunkSize) {
-      roads.push({
-        base: { x, y: -1, z },
-        size: { x: chunkSize, y: 1, z: chunkSize },
-        road: true,
-      });
       const district = districtAt({ x, z });
       if (district) buildings.push(...blocks[district.id]({ x, z }, random));
     }
@@ -108,6 +104,13 @@ export function createCity(seed: number): Scene {
     .sort((a, b) => distance(a.base, vec3(start.x, 0, start.z)) - distance(b.base, vec3(start.x, 0, start.z)))[0]!;
   const shortcuts = createShortcuts(buildings);
   const routes = guideRoutes(roofs, startRoof);
+  const trialBuildings = trialZone.shapes.filter((shape) => isRamp(shape) || !shape.road);
+  const { roads, holes } = createFloor(size, [
+    ...trialBuildings,
+    ...buildings,
+    ...shortcuts.flatMap(({ shapes }) => shapes),
+  ]);
+  const wallRails = createWallRails(buildings, shortcuts.flatMap(({ shapes }) => shapes));
   const { challenges, routes: challengeRoutes } = createChallenges(roofs);
   return {
     spawn: vec3(startRoof.base.x, topOf(startRoof) + 0.05, startRoof.base.z),
@@ -118,11 +121,14 @@ export function createCity(seed: number): Scene {
     challengeRoutes,
     arrows: [...trialZone.arrows!, ...routes.flatMap(arrowsAlong)],
     collectibles: districts.flatMap(({ id }) => placeCollectibles(id, roofs, shortcuts, random)),
+    holes,
+    wallRails,
     shapes: [
-      ...trialZone.shapes.filter((shape) => isRamp(shape) || !shape.road),
+      ...trialBuildings,
       ...roads,
       ...buildings,
       ...shortcuts.flatMap(({ shapes }) => shapes),
+      ...wallRails.flatMap(({ shapes }) => shapes),
     ],
   };
 }

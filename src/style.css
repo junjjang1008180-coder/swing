@@ -121,6 +121,11 @@ body {
   background: rgb(0 0 0 / 60%);
   font-size: 18px;
   white-space: nowrap;
+  transition: background 0.3s;
+}
+
+#hint.passed {
+  background: rgb(30 140 80 / 85%);
 }
 
 #map {

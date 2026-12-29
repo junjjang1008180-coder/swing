@@ -67,6 +67,7 @@ export function driveSafeRoute(
     const wallLane = crossing === 'wall' && leg === 3 && p.x > -67 && p.x < -30;
     if (wallLane) yaw = -Math.PI / 2 - 0.15;
     const kick = player.wallNormal !== null && p.x > -40;
+    const short = crossing === 'wall' && crossingStreet && !player.grounded && !player.wallNormal && player.velocity.y < 0 && p.y < 5;
     const ahead = vec3(p.x - Math.sin(yaw) * 0.7, p.y + 1, p.z - Math.cos(yaw) * 0.7);
     const atEdge = player.grounded && world.raycast(ahead, vec3(0, -1, 0), 2.2) === null;
     const eye = addScaled(p, vec3(0, 1, 0), 1.65);
@@ -74,7 +75,8 @@ export function driveSafeRoute(
     return {
       forward: 1,
       yaw,
-      jumpPressed: atEdge || kick,
+      // 벽을 찬 뒤에도 건너편에 못 미치면 더블점프로 잇는다.
+      jumpPressed: atEdge || kick || short,
       hooks: { left: swing, right: false },
       aim: toward(eye, vec3(-40, 37, -82)),
     };

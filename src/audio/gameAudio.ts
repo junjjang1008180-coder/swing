@@ -1,7 +1,15 @@
 import { config } from '../config';
 import type { Moment } from '../game/moments';
 import { landVolume, windLevel } from './levels';
-import { noiseBuffer, playBhop, playFire, playHook, playLand, ratchetBuffer } from './sounds';
+import {
+  noiseBuffer,
+  playBhop,
+  playDoubleJump,
+  playFire,
+  playHook,
+  playLand,
+  ratchetBuffer,
+} from './sounds';
 
 /** 소리 장치에 연결된 노드들 */
 interface Rig {
@@ -69,6 +77,7 @@ export function playMoment({ effects, noise }: Rig, moment: Moment, at: number):
   // 발사 소리와 한 덩어리로 들리지 않게 조금 늦춘다.
   else if (moment.kind === 'hook') playHook(effects, noise, at + 0.06);
   else if (moment.kind === 'bhop') playBhop(effects, at, moment.gain);
+  else if (moment.kind === 'doubleJump') playDoubleJump(effects, noise, at);
   else {
     const volume = landVolume(moment.impact);
     if (volume > 0) playLand(effects, noise, at, volume);

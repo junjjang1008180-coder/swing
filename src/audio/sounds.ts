@@ -86,6 +86,12 @@ export function playBhop(out: AudioNode, at: number, gain: number): void {
   tone(out, { at: at + 0.055, peak: 0.34, attack: 0.004, length: 0.16, type: 'triangle', from: root * 1.5 });
 }
 
+/** 더블점프: 공기를 박차는 짧은 바람 소리 */
+export function playDoubleJump(out: AudioNode, noise: AudioBuffer, at: number): void {
+  burst(out, noise, { at, peak: 0.7, attack: 0.008, length: 0.16, filter: 'bandpass', from: 500, to: 1800, q: 1 });
+  tone(out, { at, peak: 0.22, attack: 0.004, length: 0.12, type: 'triangle', from: 300, to: 620 });
+}
+
 /** 감기: 톱니가 돌아가는 소리로 쓰는 반복 소리. 1초에 24번 딸깍거린다. */
 export function ratchetBuffer(context: BaseAudioContext): AudioBuffer {
   const clicks = 24;

@@ -11,12 +11,14 @@ export type Moment =
   /** impact는 바닥에 부딪혀 잃은 속도(m/s) */
   | { kind: 'land'; impact: number }
   /** gain은 지난 점프 때보다 얻은 속도(m/s) */
-  | { kind: 'bhop'; gain: number };
+  | { kind: 'bhop'; gain: number }
+  | { kind: 'doubleJump' };
 
 interface Watched {
   readonly velocity: Vec3;
   readonly grounded: boolean;
   readonly lastBhop: BhopResult | null;
+  readonly doubleJumps: number;
   readonly ropes: Readonly<Record<Hand, Rope | null>>;
 }
 
@@ -29,6 +31,7 @@ export class Moments {
   private velocity: Vec3;
   private grounded: boolean;
   private bhops: number;
+  private doubleJumps: number;
   private readonly held = { left: false, right: false };
   private readonly ropes: Record<Hand, { rope: Rope; length: number } | null> = {
     left: null,
@@ -39,10 +42,11 @@ export class Moments {
     this.velocity = player.velocity;
     this.grounded = player.grounded;
     this.bhops = player.lastBhop?.count ?? 0;
+    this.doubleJumps = player.doubleJumps;
   }
 
   step(hooks: Readonly<Record<Hand, boolean>>, dt: number): Moment[] {
-    const { velocity, grounded, lastBhop, ropes } = this.player;
+    const { velocity, grounded, lastBhop, doubleJumps, ropes } = this.player;
     const moments: Moment[] = [];
 
     this.reelSpeed = 0;
@@ -67,6 +71,10 @@ export class Moments {
     if (lastBhop && lastBhop.count !== this.bhops) {
       moments.push({ kind: 'bhop', gain: lastBhop.gain });
       this.bhops = lastBhop.count;
+    }
+    if (doubleJumps !== this.doubleJumps) {
+      moments.push({ kind: 'doubleJump' });
+      this.doubleJumps = doubleJumps;
     }
     this.velocity = { ...velocity };
     this.grounded = grounded;

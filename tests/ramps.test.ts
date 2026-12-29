@@ -104,11 +104,11 @@ describe('완만한 경사 20도', () => {
 describe('서핑 경사 50도', () => {
   const ramp = surfRamp({ at: vec3(0, 0, 100) }, { length: 200, width: 40 });
 
-  it('서지 못하고 미끄러지며 빨라지고, 점프할 수 없다', async () => {
+  it('서지 못하고 미끄러지며 빨라진다', async () => {
     const player = await playerIn(ramp, vec3(4, 20, 0));
     run(player, 60);
     const early = speedOf(player);
-    run(player, 30, { jumpPressed: true }, (p) => expect(p.grounded).toBe(false));
+    run(player, 30, {}, (p) => expect(p.grounded).toBe(false));
     expect(speedOf(player)).toBeGreaterThan(early + 3);
     expect(player.velocity.y).toBeLessThan(0);
   });

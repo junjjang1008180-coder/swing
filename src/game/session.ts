@@ -1,22 +1,22 @@
+import { config } from '../config';
 import type { ChunkStreamer } from '../physics/chunkStreamer';
 import type { Player, PlayerInput } from '../physics/player';
 import { vec3, type Vec3 } from '../physics/vec3';
+import { highestAt } from '../world/roofs';
 import { isRamp, type Scene } from '../world/shapes';
 import { CourseRun } from './courseRun';
 
-/** 부활할 때 옥상 가장자리에서 떨어뜨리는 거리 */
-const EDGE_MARGIN = 1.5;
-/** 도로가 없는 곳으로 떨어졌을 때 부활하는 높이 */
-const FALL_LIMIT = -20;
 
 const clampInto = (value: number, center: number, size: number): number => {
-  const reach = Math.max(0, size / 2 - EDGE_MARGIN);
+  const reach = Math.max(0, size / 2 - config.fall.edgeMargin);
   return Math.min(center + reach, Math.max(center - reach, value));
 };
 
 /** 한 장면의 게임 규칙: 추락 부활, 재시작, 기록 */
 export class Session {
   readonly run: CourseRun | null;
+  /** 지금까지 떨어진 횟수 */
+  falls = 0;
   private safeSpot: Vec3;
 
   constructor(
@@ -33,7 +33,7 @@ export class Session {
     this.streamer?.update(this.player.position);
     this.player.step(input, dt);
     this.rememberSafeSpot();
-    if (this.hasFallen()) this.player.teleport(this.safeSpot);
+    if (this.hasFallen()) this.dropFromSky();
     this.run?.update(this.player.position, dt);
   }
 
@@ -47,7 +47,15 @@ export class Session {
   private hasFallen(): boolean {
     const ground = this.player.ground;
     const onRoad = ground !== null && !isRamp(ground) && ground.road === true;
-    return onRoad || this.player.position.y < FALL_LIMIT;
+    return onRoad || this.player.position.y < -config.fall.depth;
+  }
+
+  /** 마지막 옥상 위의 하늘로 옮긴다. 머리 위에 크레인 같은 것이 있으면 그보다 높은 곳이다. */
+  private dropFromSky(): void {
+    this.falls++;
+    const { x, y, z } = this.safeSpot;
+    const top = highestAt(this.scene.shapes, x, z, config.player.capsuleRadius);
+    this.player.teleport(vec3(x, Math.max(y, top) + config.fall.skyHeight, z));
   }
 
   private rememberSafeSpot(): void {

@@ -31,7 +31,7 @@ describe('네 구역', () => {
     const ramps = splitIntoChunks(own)
       .filter(({ bounds: b }) => districtAt(vec3((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2))?.id === id)
       .flatMap(({ shapes }) => shapes)
-      .filter((shape) => isRamp(shape) && !shortcutShapes.has(shape)).length;
+      .filter((shape) => isRamp(shape) && shape.ramp !== 'wall' && !shortcutShapes.has(shape)).length;
     return ramps / (ramps + roofsIn(id).length);
   };
 
@@ -47,7 +47,7 @@ describe('네 구역', () => {
     expect(gap('tower')).toBeGreaterThan(12);
   });
 
-  it('경사로는 공사장에 몰려 있다', () => {
+  it('벽 경사면을 빼면 경사로는 공사장에 몰려 있다', () => {
     expect(rampShare('site')).toBeGreaterThan(0.3);
     for (const id of ['home', 'office', 'tower'] as const) expect(rampShare(id)).toBeLessThan(0.1);
   });
