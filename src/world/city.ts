@@ -1,12 +1,14 @@
 import { config } from '../config';
-import { isRamp, type BoxShape, type Scene, type Shape } from './shapes';
+import { vec3, type Vec3 } from '../physics/vec3';
+import { blocks, type Random } from './blocks';
+import { districtAt, districts, type DistrictId } from './districts';
+import { isRoof, jumpRoute, topOf } from './roofs';
+import { isRamp, type Arrow, type BoxShape, type Scene, type Shape } from './shapes';
+import { createShortcuts } from './shortcuts';
 import { trialZone } from './trialZone';
 
-/** 도시 가운데 200m x 200m는 시험 구역이 쓴다. */
-const TRIAL_HALF = 100;
-
 /** 같은 시드에서 항상 같은 순서로 나오는 0 이상 1 미만의 난수(mulberry32) */
-function seededRandom(seed: number): () => number {
+function seededRandom(seed: number): Random {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -16,51 +18,111 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-/** 청크 한 칸을 골목으로 나누고 필지마다 회색 상자 건물을 세운다. */
-function fillBlock(centerX: number, centerZ: number, random: () => number): BoxShape[] {
-  const { chunkSize, street, alley, emptyLot, towerChance } = config.city;
-  const between = (min: number, max: number) => min + (max - min) * random();
-  const inner = chunkSize - street;
-  const columns = random() < 0.5 ? 2 : 3;
-  const rows = random() < 0.5 ? 2 : 3;
-  const width = (inner - alley * (columns - 1)) / columns;
-  const length = (inner - alley * (rows - 1)) / rows;
-  // 한 블록의 건물은 높이가 비슷해야 옥상을 이어 달릴 수 있다.
-  const blockHeight = between(10, 28);
+/** 시작 옥상에서 뛰어서 갈 수 있는 이웃 구역까지의 길 */
+function guideRoutes(roofs: readonly BoxShape[], start: BoxShape): BoxShape[][] {
+  return (['office', 'site'] as const).flatMap((id) => {
+    const isGoal = (roof: BoxShape) => districtAt(roof.base)?.id === id;
+    // 도심은 높아서 뛰어오를 수 없으므로 그 앞 옥상까지 간 뒤 로프로 오른다.
+    const beside = (roof: BoxShape) => id !== 'office' || roof.base.x > -20;
+    const route = jumpRoute(roofs, start, (roof) => isGoal(roof) || (id === 'office' && beside(roof)), {
+      gap: 9,
+      rise: 1.5,
+    });
+    if (!route) return [];
+    const last = route.at(-1)!;
+    if (isGoal(last)) return [route];
+    const next = roofs
+      .filter(isGoal)
+      .sort((a, b) => distance(a.base, last.base) - distance(b.base, last.base))[0]!;
+    return [[...route, next]];
+  });
+}
 
-  const buildings: BoxShape[] = [];
-  for (let column = 0; column < columns; column++) {
-    for (let row = 0; row < rows; row++) {
-      if (random() < emptyLot) continue;
-      const height = random() < towerChance ? between(40, 70) : blockHeight + between(-4, 4);
-      const x = centerX - inner / 2 + width / 2 + column * (width + alley);
-      const z = centerZ - inner / 2 + length / 2 + row * (length + alley);
-      buildings.push({
-        base: { x, y: 0, z },
-        size: { x: width * between(0.8, 1), y: Math.round(height), z: length * between(0.8, 1) },
-      });
-    }
+const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** 다음 옥상을 가리키는 화살표. 지금 옥상의 나가는 쪽 가장자리 가까이에 둔다. */
+function arrowsAlong(route: readonly BoxShape[]): Arrow[] {
+  return route.slice(1).map((next, i) => {
+    const from = route[i]!;
+    const dx = next.base.x - from.base.x;
+    const dz = next.base.z - from.base.z;
+    const length = Math.hypot(dx, dz);
+    const reach = Math.min(from.size.x, from.size.z) / 2 - 4;
+    return {
+      at: vec3(from.base.x + (dx / length) * reach, topOf(from), from.base.z + (dz / length) * reach),
+      yaw: Math.atan2(-dx, -dz),
+      route: 'safe',
+    };
+  });
+}
+
+/** 구역마다 지름길 위에 2개, 옥상 귀퉁이에 3개 */
+function placeCollectibles(
+  id: DistrictId,
+  roofs: readonly BoxShape[],
+  shortcuts: readonly { entrance: Vec3; exit: Vec3 }[],
+  random: Random,
+): Vec3[] {
+  const exits = shortcuts
+    .filter(({ entrance }) => districtAt(entrance)?.id === id)
+    .map(({ exit }) => vec3(exit.x, exit.y + 1.2, exit.z));
+  const own = roofs.filter(({ base, size }) => districtAt(base)?.id === id && size.x > 12 && size.z > 12);
+  const picked: BoxShape[] = [];
+  while (picked.length < 3) {
+    const roof = own[Math.floor(random() * own.length)]!;
+    if (picked.every((other) => distance(other.base, roof.base) > 120)) picked.push(roof);
   }
-  return buildings;
+  return [
+    ...exits,
+    ...picked.map((roof) => {
+      const side = () => (random() < 0.5 ? -1 : 1);
+      return vec3(
+        roof.base.x + side() * (roof.size.x / 2 - 1.5),
+        topOf(roof) + 1.2,
+        roof.base.z + side() * (roof.size.z / 2 - 1.5),
+      );
+    }),
+  ];
 }
 
 /** 1km x 1km 도시. 시드가 같으면 항상 같은 도시가 나온다. */
 export function createCity(seed: number): Scene {
-  const { size, chunkSize } = config.city;
+  const { size, chunkSize, start } = config.city;
   const random = seededRandom(seed);
-  const shapes: Shape[] = trialZone.shapes.filter((shape) => isRamp(shape) || !shape.road);
+  const buildings: Shape[] = [];
+  const roads: Shape[] = [];
   for (let x = (chunkSize - size) / 2; x < size / 2; x += chunkSize) {
     for (let z = (chunkSize - size) / 2; z < size / 2; z += chunkSize) {
-      shapes.push({
+      roads.push({
         base: { x, y: -1, z },
         size: { x: chunkSize, y: 1, z: chunkSize },
         road: true,
       });
-      const inTrial = Math.abs(x) < TRIAL_HALF && Math.abs(z) < TRIAL_HALF;
-      if (!inTrial) shapes.push(...fillBlock(x, z, random));
+      const district = districtAt({ x, z });
+      if (district) buildings.push(...blocks[district.id]({ x, z }, random));
     }
   }
-  return { ...trialZone, shapes };
+
+  const roofs = buildings.filter(isRoof);
+  const startRoof = roofs
+    .filter(({ base }) => districtAt(base)?.id === 'home')
+    .sort((a, b) => distance(a.base, vec3(start.x, 0, start.z)) - distance(b.base, vec3(start.x, 0, start.z)))[0]!;
+  const shortcuts = createShortcuts(buildings);
+  const routes = guideRoutes(roofs, startRoof);
+  return {
+    spawn: vec3(startRoof.base.x, topOf(startRoof) + 0.05, startRoof.base.z),
+    districts,
+    routes,
+    shortcuts,
+    arrows: [...trialZone.arrows!, ...routes.flatMap(arrowsAlong)],
+    collectibles: districts.flatMap(({ id }) => placeCollectibles(id, roofs, shortcuts, random)),
+    shapes: [
+      ...trialZone.shapes.filter((shape) => isRamp(shape) || !shape.road),
+      ...roads,
+      ...buildings,
+      ...shortcuts.flatMap(({ shapes }) => shapes),
+    ],
+  };
 }
 
 export const city: Scene = createCity(config.city.seed);

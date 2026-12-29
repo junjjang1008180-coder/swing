@@ -12,8 +12,8 @@ export const config = {
     /** 발바닥에서 눈까지의 높이 */
     eyeHeight: 1.65,
     runSpeed: 11,
-    gravity: 25,
-    jumpSpeed: 8.9,
+    gravity: 18,
+    jumpSpeed: 10,
     groundAccel: 10,
     friction: 6,
     /** 이보다 느리면 이 속도 기준으로 감속해 깔끔하게 멈춘다. */
@@ -30,9 +30,23 @@ export const config = {
     groundProbe: 0.03,
     /** 달리는 속도에서는 경사가 꺾여도 이 높이까지 바닥에 붙는다. 더 빠르면 그대로 날아간다. */
     groundSnap: 0.3,
-    groundSnapMaxSpeed: 12,
+    groundSnapMaxSpeed: 16,
     /** 이보다 가파른 면에서 내려가는 쪽으로 입력하면 마찰 없이 가속한다. */
     downhillMinDeg: 5,
+    /** 내리막에서 가속하는 힘. 떨어지는 중력보다 크게 해 속도가 잘 붙게 한다. */
+    downhillGravity: 32,
+  },
+  /** 서핑 경사와 벽면 경사를 타는 동안의 도움 */
+  surf: {
+    /** 이동 키를 누르고 있을 때 옆으로 미끄러지는 정도. 1이면 도움이 없다. */
+    slide: 0.15,
+    /** 옆으로 미끄러지던 속도가 줄어드는 빠르기(1/초) */
+    damping: 4,
+    /** 경사를 따라 가속하는 정도(m/s²)와 이 가속으로 낼 수 있는 최고 속도 */
+    accel: 9,
+    speed: 26,
+    /** 타는 동안 면이 이 거리 안에 있어야 한다. */
+    stickDistance: 0.15,
   },
   /** 벽 달리기와 벽 점프 */
   wall: {
@@ -57,12 +71,15 @@ export const config = {
     size: 1000,
     chunkSize: 100,
     seed: 20261229,
-    /** 청크 사이 큰길과 블록 안 골목의 너비 */
-    street: 14,
-    alley: 6,
-    /** 빈터와 높은 건물이 나올 확률 */
-    emptyLot: 0.08,
-    towerChance: 0.15,
+    /** 수집품을 얻는 거리 */
+    pickupRadius: 2.2,
+    /** 시작 위치. 여기서 가장 가까운 주택가 옥상에서 시작한다. */
+    start: { x: -200, z: 260 },
+    /** street는 청크 사이 큰길, alley는 필지 사이 골목의 너비. lots는 청크 한 변의 필지 수 */
+    home: { street: 7, alley: 4.5, lots: 4, base: 9, hill: 2.5, uneven: 1 },
+    office: { street: 22, alley: 17, lots: 2, base: 26, uneven: 8, mastHeight: 16 },
+    site: { base: 10, craneHeight: 28 },
+    tower: { street: 22, alley: 18, lots: 2, base: 32, peak: 120, uneven: 7, mastHeight: 16, ledge: 3 },
   },
   /** 플레이어 주변 청크의 충돌체를 만들고 없애는 거리 */
   streaming: {

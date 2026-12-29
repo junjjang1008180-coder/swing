@@ -37,7 +37,7 @@ describe('벽 달리기', () => {
     expect(player.wallNormal).toBeNull();
     const { y } = player.velocity;
     run(player, 30, forward);
-    expect(player.velocity.y).toBeLessThan(y - 5);
+    expect(player.velocity.y).toBeLessThan(y - config.player.gravity * 0.2);
   });
 
   it('이동 키를 놓거나 너무 느리거나 로프를 걸면 달리지 않는다', () => {

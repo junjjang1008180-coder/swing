@@ -11,6 +11,7 @@ import { findHook, type Hand, type SurfaceRaycaster } from './hookAim';
 import { reelRopes, Rope, solveRopes } from './rope';
 import { slideMove } from './slideMove';
 import { WallRun } from './wallRun';
+import { SurfAssist } from './surfAssist';
 import {
   addScaled,
   dot,
@@ -79,6 +80,7 @@ export class Player {
   /** 달리고 있는 벽의 바깥쪽 법선. 벽을 달리지 않으면 null. */
   wallNormal: Vec3 | null = null;
   private readonly wallRun: WallRun;
+  private readonly surfAssist = new SurfAssist(config.surf);
   private previous: Vec3;
   private current: Vec3;
   private ticksOnGround = Infinity;
@@ -178,12 +180,29 @@ export class Player {
     this.current = addScaled(center, UP, -halfHeight);
     this.velocity = this.wallRun.update(
       this.velocity,
-      [...this.probeRunningWall(center), ...moved.contacts],
+      [
+        ...this.probe(center, this.wallRun.running?.normal ?? null, config.wall.stickDistance),
+        ...moved.contacts,
+      ],
       { wishDir, grounded: this.grounded, roped: ropes.length > 0 },
       dt,
     );
     this.wallNormal = this.wallRun.running?.normal ?? null;
+    if (this.grounded || ropes.length > 0) {
+      this.surfAssist.reset();
+    } else {
+      const contacts = [
+        ...this.probe(center, this.surfAssist.riding, config.surf.stickDistance),
+        ...moved.contacts,
+      ];
+      this.velocity = this.surfAssist.update(this.velocity, contacts, { wishDir, gravity }, dt);
+    }
     this.limitSpeed();
+  }
+
+  /** 서핑 경사나 벽면 경사를 타고 있는지 */
+  get surfing(): boolean {
+    return this.surfAssist.riding !== null;
   }
 
   /** 멈춘 상태로 옮긴다. 누르고 있던 갈고리는 다시 눌러야 걸린다. */
@@ -197,6 +216,7 @@ export class Player {
     this.ticksSinceJumpPress = Infinity;
     this.lastJumpSpeed = null;
     this.wallRun.reset();
+    this.surfAssist.reset();
     this.wallNormal = null;
     for (const hand of HANDS) {
       this.ropes[hand] = null;
@@ -256,7 +276,7 @@ export class Player {
     const slippery = downhill || (this.isOnLaunchRamp() && wishDir !== null);
 
     if (downhill) {
-      const pull = projectOnPlane(vec3(0, -s.gravity, 0), normal);
+      const pull = projectOnPlane(vec3(0, -s.downhillGravity, 0), normal);
       this.velocity = addScaled(this.velocity, pull, dt);
     }
     if (!slippery && this.ticksOnGround >= windowTicks) {
@@ -322,11 +342,10 @@ export class Player {
     return addScaled(center, UP, -Math.max(0, distance - s.skin / hit.normal.y));
   }
 
-  /** 벽과 나란히 달리면 이동 중에 부딪히지 않으므로, 벽이 계속 옆에 있는지 따로 살핀다. */
-  private probeRunningWall(center: Vec3): SweepHit[] {
-    const { running } = this.wallRun;
-    if (!running) return [];
-    const hit = this.collider.sweep(center, scale(running.normal, -config.wall.stickDistance));
+  /** 면과 나란히 움직이면 이동 중에 부딪히지 않으므로, 타던 면이 계속 옆에 있는지 따로 살핀다. */
+  private probe(center: Vec3, normal: Vec3 | null, distance: number): SweepHit[] {
+    if (!normal) return [];
+    const hit = this.collider.sweep(center, scale(normal, -distance));
     return hit ? [hit] : [];
   }
 

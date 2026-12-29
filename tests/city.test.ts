@@ -24,6 +24,8 @@ const sides = ({ base, size }: BoxShape) => ({
   maxX: base.x + size.x / 2,
   minZ: base.z - size.z / 2,
   maxZ: base.z + size.z / 2,
+  bottom: base.y,
+  top: base.y + size.y,
 });
 
 describe('도시 배치', () => {
@@ -43,11 +45,9 @@ describe('도시 배치', () => {
     expect(Math.max(...chunks.map(({ bounds }) => bounds.maxZ))).toBe(HALF);
   });
 
-  it('시험 구역의 건물과 경사로, 출발점과 도착점이 그대로 들어 있다', () => {
+  it('시험 구역의 건물과 경사로가 그대로 들어 있다', () => {
     const shapes = new Set<unknown>(city.shapes);
     for (const shape of trialZone.shapes) if (!isRoad(shape)) expect(shapes.has(shape)).toBe(true);
-    expect(city.spawn).toEqual(trialZone.spawn);
-    expect(city.course).toEqual(trialZone.course);
   });
 
   it('건물이 서로 겹치지 않고, 시험 구역과 도시 밖을 침범하지 않는다', () => {
@@ -57,9 +57,11 @@ describe('도시 배치', () => {
       expect(Math.max(-a.minX, a.maxX, -a.minZ, a.maxZ)).toBeLessThan(HALF);
       expect(a.minX > 100 || a.maxX < -100 || a.minZ > 100 || a.maxZ < -100).toBe(true);
       for (const b of all.slice(i + 1)) {
-        // 캡슐이 끼지 않도록 건물 사이를 최소 3m 띄운다.
         const gap = Math.max(b.minX - a.maxX, a.minX - b.maxX, b.minZ - a.maxZ, a.minZ - b.maxZ);
-        expect(gap).toBeGreaterThan(3);
+        const [low, high] = [a, b].sort((p, q) => p.bottom - q.bottom) as [typeof a, typeof b];
+        const stacked = high.bottom >= low.top - 1e-6;
+        // 지름 0.8m인 캡슐이 끼지 않도록, 틈은 들어갈 수 없게 좁거나 넉넉하게 넓어야 한다.
+        expect(stacked || (gap > -1e-6 && gap < 0.6) || gap > 0.95).toBe(true);
       }
     }
   });
@@ -137,8 +139,8 @@ describe('청크 충돌체', () => {
 
   it('도시 안에서도 안전한 길을 떨어지지 않고 완주한다', async () => {
     const { world, streamer } = await createStreamer();
-    const player = new Player(world, config.player, { autoJump: false }, city.spawn);
-    const session = new Session(city, player, streamer);
+    const player = new Player(world, config.player, { autoJump: false }, trialZone.spawn);
+    const session = new Session({ ...city, course: trialZone.course }, player, streamer);
     const result = driveSafeRoute(world, session, player, 'rope');
     expect(result.log).toEqual([]);
     expect(result.finished).toBe(true);

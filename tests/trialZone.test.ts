@@ -117,7 +117,7 @@ describe('조절 패널', () => {
     tuning.set(tunables.find(({ key }) => key === 'gravity')!, 30);
     tuning.set(tunables.find(({ key }) => key === 'reelSpeed')!, 15);
     expect(tuning.toConfigText()).toBe(
-      '  player: {\n    gravity: 30, // 중력, 이전 25\n  },\n' +
+      `  player: {\n    gravity: 30, // 중력, 이전 ${config.player.gravity}\n  },\n` +
         '  rope: {\n    reelSpeed: 15, // 로프 감는 속도, 이전 12\n  },',
     );
     tuning.reset();

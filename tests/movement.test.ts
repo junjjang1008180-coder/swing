@@ -75,15 +75,16 @@ describe('달리기와 점프', () => {
     expect(speedOf(player)).toBe(0);
   });
 
-  it('점프 높이가 약 1.6m다', () => {
+  it('점프 높이가 설정한 점프 속도와 중력에 맞는다', () => {
     const player = spawn(flat);
     let highest = 0;
     jump(player);
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 160; i++) {
       run(player, 1);
       highest = Math.max(highest, player.position.y);
     }
-    expect(highest).toBeCloseTo(1.6, 1);
+    const { jumpSpeed, gravity } = config.player;
+    expect(highest).toBeCloseTo(jumpSpeed ** 2 / (2 * gravity), 1);
   });
 });
 

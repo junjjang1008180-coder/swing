@@ -101,7 +101,7 @@ export function driveFastRoute(session: Session, player: Player, plan: FastPlan)
     const eye = addScaled(p, vec3(0, 1, 0), 1.65);
     if (next === 0 && !holding && forwardOf(p) < -44) {
       if (player.grounded) {
-        // 경사 중심선에서 옆으로 entry만큼 비켜서 남동쪽으로 뛰어내린다.
+        // 경사 중심선에서 옆으로 entry만큼 비켜서 북동쪽으로 뛰어내린다.
         const offLine = plan.entry - sideOf(p);
         return { forward: 1, yaw: SE - Math.max(-1, Math.min(1, offLine * 0.5)) };
       }

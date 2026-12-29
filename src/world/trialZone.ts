@@ -11,9 +11,9 @@ const roof = (x0: number, x1: number, z0: number, z1: number, height: number): B
 const tower = (x: number, z: number, size: number, height: number): BoxShape =>
   roof(x - size / 2, x + size / 2, z - size / 2, z + size / 2, height);
 
-const SOUTH = 0;
+const NORTH = 0;
 const EAST = -Math.PI / 2;
-const SOUTH_EAST = -Math.PI / 4;
+const NORTH_EAST = -Math.PI / 4;
 const at = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 const safe = (x: number, y: number, z: number, yaw: number): Arrow => ({ at: at(x, y, z), yaw, route: 'safe' });
 const fast = (x: number, y: number, z: number, yaw: number): Arrow => ({ at: at(x, y, z), yaw, route: 'fast' });
@@ -22,8 +22,8 @@ const SLOPE_DROP = 8;
 const SLOPE_LENGTH = SLOPE_DROP / Math.tan((20 * Math.PI) / 180);
 
 /**
- * 200m x 200m 시험 구역. -Z가 남쪽, +X가 동쪽이다.
- * 북서쪽 옥상에서 출발해 남동쪽 옥상에 도착한다.
+ * 200m x 200m 시험 구역. -Z가 북쪽(지도 위쪽), +X가 동쪽이다.
+ * 남서쪽 옥상에서 출발해 북동쪽 옥상에 도착한다.
  */
 export const trialZone: Scene = {
   spawn: at(-71, 20.05, 95),
@@ -32,18 +32,18 @@ export const trialZone: Scene = {
     finish: { min: at(66, 5.5, -98), max: at(92, 18, -72) },
   },
   arrows: [
-    safe(-75, 20, 80, SOUTH),
-    safe(-75, 19, 60, SOUTH),
-    safe(-75, 18, 35, SOUTH),
-    safe(-75, 10, -2, SOUTH),
-    safe(-72, 8, -50, SOUTH),
+    safe(-75, 20, 80, NORTH),
+    safe(-75, 19, 60, NORTH),
+    safe(-75, 18, 35, NORTH),
+    safe(-75, 10, -2, NORTH),
+    safe(-72, 8, -50, NORTH),
     safe(-66, 8, -81, EAST),
     safe(-10, 2.5, -81, EAST),
     safe(23, 3.5, -81, EAST),
     safe(45, 4.5, -81, EAST),
     fast(-64, 8, -73, EAST),
-    fast(-62, 20, 78, SOUTH_EAST),
-    fast(62, 14, -44, SOUTH),
+    fast(-62, 20, 78, NORTH_EAST),
+    fast(62, 14, -44, NORTH),
   ],
   shapes: [
     { base: at(0, -1, 0), size: at(200, 1, 200), road: true },
@@ -66,14 +66,14 @@ export const trialZone: Scene = {
     { base: at(-40, 36, -83), size: at(4, 3, 30) },
     roof(-43, -37, -100, -94, 36),
     roof(-30, 10, -92, -70, 2.5),
-    // 같은 큰길을 로프 없이 건너는 방법: 북쪽 광고판 벽을 달린 뒤 벽을 차고 뛴다 (벽)
+    // 같은 큰길을 로프 없이 건너는 방법: 남쪽 광고판 벽을 달린 뒤 벽을 차고 뛴다 (벽)
     { base: at(-41, 2, -69.25), size: at(34, 17, 1.5) },
     // 안전한 길 4: 도착점까지 버니합
     roof(14.5, 32, -92, -70, 3.5),
     roof(36.5, 54.5, -92, -70, 4.5),
 
     // 빠른 길: 서핑 경사 -> 높은 빌딩 사이 로프 -> 옥상 하나를 딛고 도착
-    ...surfRamp({ at: at(-60, 8, 76), yaw: SOUTH_EAST }, { length: 53, width: 12, fall: 7 }),
+    ...surfRamp({ at: at(-60, 8, 76), yaw: NORTH_EAST }, { length: 53, width: 12, fall: 7 }),
     tower(-18, 6, 18, 45),
     tower(34, 10, 18, 55),
     tower(31, -43, 18, 45),

@@ -1,4 +1,8 @@
+import type { District } from './districts';
 import { addScaled, cross, dot, length, scale, vec3, type Vec3 } from '../physics/vec3';
+
+/** 상자의 종류. 화면에서 색을 정할 때 쓴다. */
+export type BoxLook = 'home' | 'office' | 'site' | 'tower' | 'podium' | 'mast' | 'hidden';
 
 /** 충돌 모양이자, 모델이 없을 때 보이는 모양. base는 바닥 한가운데. */
 export interface BoxShape {
@@ -6,6 +10,7 @@ export interface BoxShape {
   size: Vec3;
   /** 닿으면 마지막 옥상에서 부활하는 도로인지 */
   road?: boolean;
+  look?: BoxLook;
 }
 
 export type RampKind = 'gentle' | 'surf' | 'launch' | 'wall';
@@ -38,6 +43,14 @@ export interface Arrow {
   route: 'safe' | 'fast';
 }
 
+/** 옥상 아래 숨은 빠른 길 */
+export interface Shortcut {
+  kind: 'dive' | 'surf';
+  entrance: Vec3;
+  exit: Vec3;
+  shapes: readonly Shape[];
+}
+
 export interface Scene {
   spawn: Vec3;
   course?: Course;
@@ -45,6 +58,11 @@ export interface Scene {
   /** 원점을 중심으로 거리 눈금을 그릴 바닥의 크기. 도로에는 눈금이 이미 있다. */
   floor?: { width: number; length: number };
   shapes: readonly Shape[];
+  districts?: readonly District[];
+  /** 시작 옥상에서 이웃 구역으로 가는 길 안내 */
+  routes?: readonly (readonly BoxShape[])[];
+  shortcuts?: readonly Shortcut[];
+  collectibles?: readonly Vec3[];
 }
 
 export interface Face {

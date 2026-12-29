@@ -15,6 +15,8 @@ body {
 #menu,
 #hud,
 #course,
+#hint,
+#map,
 #crosshair {
   position: fixed;
   pointer-events: none;
@@ -77,6 +79,46 @@ body {
 
 #course .note {
   font-size: 15px;
+}
+
+#course .place {
+  font-size: 26px;
+  font-weight: 800;
+}
+
+#course .note.found {
+  color: #6dffb0;
+  font-weight: 700;
+}
+
+#hint[hidden],
+#map[hidden] {
+  display: none;
+}
+
+#hint {
+  bottom: 150px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 60%);
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+#map {
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 8px;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 55%);
+}
+
+#map canvas {
+  display: block;
+  border-radius: 8px;
 }
 
 #tuning {

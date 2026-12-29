@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { config } from '../config';
+import type { Collection } from '../game/collection';
 import type { Hand } from '../physics/hookAim';
 import type { Rope } from '../physics/rope';
 import { addScaled, length, vec3, type Vec3 } from '../physics/vec3';
@@ -8,6 +9,7 @@ import type { Arrow, Scene, Zone } from '../world/shapes';
 import { useRadialFog } from './boxMaterial';
 import { Character } from './character';
 import { ChunkView } from './chunkView';
+import { CollectibleView } from './collectibleView';
 import { RopeView } from './ropeView';
 
 const SKY_COLOR = 0xb8c4d0;
@@ -37,6 +39,7 @@ export class View {
   );
 
   private readonly chunks: readonly ChunkView[];
+  private readonly collectibles?: CollectibleView;
   private roll = 0;
   private readonly character = new Character();
   private readonly hand = new THREE.Vector3();
@@ -45,7 +48,7 @@ export class View {
     right: new RopeView(1, 0x39d4ff),
   };
 
-  constructor(canvas: HTMLCanvasElement, scene: Scene, chunks: readonly Chunk[]) {
+  constructor(canvas: HTMLCanvasElement, scene: Scene, chunks: readonly Chunk[], collection?: Collection) {
     const { floor, course, arrows = [] } = scene;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     useRadialFog();
@@ -64,7 +67,14 @@ export class View {
       const pad = { min: { ...min, y: scene.spawn.y - 0.04 }, max: { ...max, y: scene.spawn.y } };
       this.scene.add(zoneMesh(pad, 0x55e07a), zoneMesh(course.finish, 0xffc93c));
     }
-    for (const arrow of arrows) this.scene.add(arrowMesh(arrow));
+    for (const route of ['safe', 'fast'] as const) {
+      const own = arrows.filter((arrow) => arrow.route === route);
+      if (own.length > 0) this.scene.add(arrowMeshes(own, route));
+    }
+    if (collection) {
+      this.collectibles = new CollectibleView(collection);
+      this.scene.add(this.collectibles.object);
+    }
     if (floor) {
       this.scene.add(
         floorLines(floor.width, floor.length, 2, 0x7a7a7a, 0.005),
@@ -88,6 +98,7 @@ export class View {
     this.camera.position.set(camera.x, camera.y, camera.z);
     this.camera.rotation.set(pitch, yaw, this.roll);
     for (const chunk of this.chunks) chunk.update(camera);
+    this.collectibles?.update(camera, frameTime);
 
     this.character.update(
       { feet, yaw, roll: this.roll, velocity, running: grounded || wallNormal !== null, ropes },
@@ -171,7 +182,7 @@ function zoneMesh({ min, max }: Zone, color: number): THREE.Mesh {
 }
 
 /** 길 안내 화살표. 초록은 안전한 길, 빨강은 빠른 길이다. */
-function arrowMesh({ at, yaw, route }: Arrow): THREE.Mesh {
+function arrowMeshes(arrows: readonly Arrow[], route: Arrow['route']): THREE.InstancedMesh {
   const shape = new THREE.Shape(
     [
       [-0.6, -3],
@@ -185,8 +196,16 @@ function arrowMesh({ at, yaw, route }: Arrow): THREE.Mesh {
   );
   const geometry = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
   const color = route === 'safe' ? 0x55e07a : 0xff5a4a;
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color }));
-  mesh.position.set(at.x, at.y + 0.03, at.z);
-  mesh.rotation.y = yaw;
+  const mesh = new THREE.InstancedMesh(
+    geometry,
+    new THREE.MeshBasicMaterial({ color }),
+    arrows.length,
+  );
+  const matrix = new THREE.Matrix4();
+  arrows.forEach(({ at, yaw }, i) => {
+    matrix.makeRotationY(yaw).setPosition(at.x, at.y + 0.03, at.z);
+    mesh.setMatrixAt(i, matrix);
+  });
+  mesh.computeBoundingSphere();
   return mesh;
 }
