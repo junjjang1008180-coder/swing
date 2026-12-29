@@ -1,7 +1,6 @@
 """주택가 건물 세 종류: home-low, home-mid, home-high.
 
-블렌더 안에서 이 파일을 실행한 뒤 make("home-mid")를 부르면 같은 이름의 장면에 모델이
-만들어지고, export(경로)로 내보낸다. 모습은 STYLES에서 고친다.
+쓰는 법은 kit.py에 있다. 모습은 STYLES에서 고친다.
 
 크기는 docs/MODELS.md의 표와 같다. 옥상은 충돌과 같은 평평한 면이고, 창과 베란다는
 벽 안쪽으로 파서 상자 밖으로 나가지 않는다. 옥상 장식은 deco 물체에 모은다.
@@ -10,47 +9,17 @@ import math
 from dataclasses import dataclass
 from typing import Callable
 
-import bpy
 import numpy as np
+
+import kit
+from kit import ATLAS, SIZE, WALL, Builder, export, glass, make_material, mix, noise, rect, rgb  # noqa: F401
 
 SIDE = 19.4
 HALF = SIDE / 2
-SIZE = 1024
 WALL_TILE = 2.4
-rng = np.random.default_rng(7)
 
 
 # ---------- 텍스처 ----------
-def noise(height, width, cells, octaves=4):
-    """이어 붙여도 티가 나지 않는 부드러운 잡음(0~1)"""
-    total = np.zeros((height, width))
-    weight = 0.0
-    for octave in range(octaves):
-        n = cells * 2**octave
-        grid = rng.random((n, n))
-        y = np.arange(height) / height * n
-        x = np.arange(width) / width * n
-        y0, x0 = y.astype(int), x.astype(int)
-        fy, fx = y - y0, x - x0
-        fy, fx = (fy * fy * (3 - 2 * fy))[:, None], (fx * fx * (3 - 2 * fx))[None, :]
-        y1, x1 = (y0 + 1) % n, (x0 + 1) % n
-        y0, x0 = y0 % n, x0 % n
-        low = grid[np.ix_(y0, x0)] * (1 - fx) + grid[np.ix_(y0, x1)] * fx
-        high = grid[np.ix_(y1, x0)] * (1 - fx) + grid[np.ix_(y1, x1)] * fx
-        total += (low * (1 - fy) + high * fy) * 0.5**octave
-        weight += 0.5**octave
-    return total / weight
-
-
-def rgb(*color):
-    return np.array(color, dtype=float) / 255
-
-
-def mix(a, b, t):
-    t = np.asarray(t)[..., None]
-    return a * (1 - t) + b * t
-
-
 def brick_texture(dark_brick, light_brick, joint_color):
     v, u = np.mgrid[0:SIZE, 0:SIZE] / SIZE
     course = np.floor(v * 36).astype(int)
@@ -60,9 +29,9 @@ def brick_texture(dark_brick, light_brick, joint_color):
     gap_u = np.minimum(fu, 1 - fu) * 200
     gap_v = np.minimum(fv, 1 - fv) * 66.7
     mortar = 1 - np.clip((np.minimum(gap_u, gap_v) - 4.0) / 2.5, 0, 1)
-    tone = rng.random((36, 12))[course, column]
+    tone = kit.rng.random((36, 12))[course, column]
     base = mix(dark_brick, light_brick, tone)
-    dark = rng.random((36, 12))[course, column] > 0.9
+    dark = kit.rng.random((36, 12))[course, column] > 0.9
     base = np.where(dark[..., None], base * 0.7, base)
     base = base * (0.86 + 0.28 * noise(SIZE, SIZE, 32, 3))[..., None]
     joint = joint_color * (0.85 + 0.3 * noise(SIZE, SIZE, 64, 2))[..., None]
@@ -72,7 +41,7 @@ def brick_texture(dark_brick, light_brick, joint_color):
 def tile_texture(color, joint_color):
     """한 변이 10cm인 외벽 타일"""
     v, u = np.mgrid[0:SIZE, 0:SIZE] / SIZE * 24
-    tone = rng.random((24, 24))[v.astype(int), u.astype(int)]
+    tone = kit.rng.random((24, 24))[v.astype(int), u.astype(int)]
     fu, fv = u % 1, v % 1
     gap = np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)) * SIZE / 24
     joint = 1 - np.clip((gap - 1.2) / 1.5, 0, 1)
@@ -100,17 +69,6 @@ REGIONS = {
     "cloth": (384, 896, 128, 128),
     "jar": (512, 896, 128, 128),
 }
-
-
-def glass(height, width):
-    """해 질 녘 하늘이 비친 유리: 위는 밝고 아래는 어둡다."""
-    v = np.linspace(0, 1, height)[:, None] * np.ones((1, width))
-    return mix(rgb(118, 128, 150), rgb(38, 46, 60), np.clip(v * 1.3, 0, 1))
-
-
-def rect(image, x0, y0, x1, y1, color):
-    h, w = image.shape[:2]
-    image[round(y0 * h) : round(y1 * h), round(x0 * w) : round(x1 * w)] = color
 
 
 def sash(width, height, panes, curtain, bright):
@@ -147,7 +105,7 @@ def atlas_texture(style):
     worn = np.clip((noise(n, n, 5, 5) - 0.6) * 7, 0, 1)
     paint = mix(paint, style.roof_worn, worn * 0.35)
     stain = np.clip((noise(n, n, 4, 4) - 0.56) * 5, 0, 1)
-    paint = paint * (1 - 0.1 * stain)[..., None] * (0.94 + 0.12 * rng.random((n, n)))[..., None]
+    paint = paint * (1 - 0.1 * stain)[..., None] * (0.94 + 0.12 * kit.rng.random((n, n)))[..., None]
     v, u = np.mgrid[0:n, 0:n]
     edge = np.minimum(np.minimum(u, n - 1 - u), np.minimum(v, n - 1 - v))
     put("roof", paint * (1 - 0.35 * np.clip(1 - edge / 4, 0, 1))[..., None])
@@ -197,105 +155,6 @@ def atlas_texture(style):
         shine = 0.75 + 0.4 * np.exp(-(((np.linspace(0, 1, 128) - 0.35) / 0.12) ** 2))
         put("jar", rgb(104, 62, 42) * shine[None, :, None] * (0.9 + 0.15 * noise(128, 128, 4, 3))[..., None])
     return atlas
-
-
-def make_image(name, pixels):
-    old = bpy.data.images.get(name)
-    if old:
-        bpy.data.images.remove(old)
-    image = bpy.data.images.new(name, SIZE, SIZE, alpha=False)
-    rgba = np.ones((SIZE, SIZE, 4), dtype=np.float32)
-    rgba[..., :3] = np.clip(pixels[::-1], 0, 1)
-    image.pixels.foreach_set(rgba.ravel())
-    image.pack()
-    return image
-
-
-def make_material(name, pixels, roughness):
-    old = bpy.data.materials.get(name)
-    if old:
-        bpy.data.materials.remove(old)
-    material = bpy.data.materials.new(name)
-    material.use_nodes = True
-    # 면의 바깥쪽만 그리게 한다.
-    material.use_backface_culling = True
-    nodes = material.node_tree.nodes
-    shader = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
-    texture = nodes.new("ShaderNodeTexImage")
-    texture.image = make_image(name, pixels)
-    material.node_tree.links.new(texture.outputs[0], shader.inputs["Base Color"])
-    shader.inputs["Roughness"].default_value = roughness
-    shader.inputs["Metallic"].default_value = 0
-    return material
-
-
-# ---------- 모양 ----------
-WALL, ATLAS = 0, 1
-
-
-def region_uv(name, a, b):
-    """영역 안의 비율(a는 왼쪽부터, b는 아래부터)을 텍스처 좌표로 바꾼다. 옆 영역이 번지지 않게 조금 안쪽을 쓴다."""
-    x, y, w, h = REGIONS[name]
-    inset = 2
-    return (
-        (x + inset + a * (w - 2 * inset)) / SIZE,
-        1 - (y + h - inset - b * (h - 2 * inset)) / SIZE,
-    )
-
-
-class Builder:
-    def __init__(self):
-        self.vertices, self.faces, self.uvs, self.slots = [], [], [], []
-
-    def face(self, points, uvs, slot):
-        first = len(self.vertices)
-        self.vertices += points
-        self.faces.append(tuple(range(first, first + len(points))))
-        self.uvs += uvs
-        self.slots.append(slot)
-
-    def patch(self, points, name, spans=((0, 0), (1, 0), (1, 1), (0, 1))):
-        self.face(points, [region_uv(name, a, b) for a, b in spans], ATLAS)
-
-    def box(self, low, high, name, front=None, bottom=False):
-        (x0, y0, z0), (x1, y1, z1) = low, high
-        sides = [
-            ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], front or name),
-            ([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], name),
-            ([(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)], name),
-            ([(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], name),
-            ([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], name),
-        ]
-        if bottom:
-            sides.append(([(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)], name))
-        for points, region in sides:
-            self.patch(points, region)
-
-    def cylinder(self, x, y, z0, z1, radius, name, count, cap=0.0):
-        ring = [(math.cos(2 * math.pi * i / count), math.sin(2 * math.pi * i / count)) for i in range(count)]
-        for i, (cx, cy) in enumerate(ring):
-            nx, ny = ring[(i + 1) % count]
-            a, b = (x + cx * radius, y + cy * radius), (x + nx * radius, y + ny * radius)
-            u0, u1 = i / count, (i + 1) / count
-            self.patch(
-                [(*a, z0), (*b, z0), (*b, z1), (*a, z1)], name, ((u0, 0), (u1, 0), (u1, 1), (u0, 1))
-            )
-            self.patch([(*a, z1), (*b, z1), (x, y, z1 + cap)], name, ((u0, 0.9), (u1, 0.9), (0.5, 1)))
-
-    def build(self, name, scene, materials):
-        mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(self.vertices, [], self.faces)
-        layer = mesh.uv_layers.new(name="UVMap")
-        layer.data.foreach_set("uv", np.array(self.uvs, dtype=np.float32).ravel())
-        for material in materials:
-            mesh.materials.append(material)
-        # 재질이 하나뿐인 물체는 그 재질만 쓴다.
-        slots = self.slots if len(materials) > 1 else [0] * len(self.slots)
-        mesh.polygons.foreach_set("material_index", slots)
-        mesh.update()
-        item = bpy.data.objects.new(name, mesh)
-        scene.collection.objects.link(item)
-        return item
 
 
 @dataclass(frozen=True)
@@ -416,7 +275,9 @@ def build_walls(body, style):
             at = lambda u, d, z: place(side, u, d, z)
             body.patch([at(u0, depth, z0), at(u1, depth, z0), at(u1, depth, z1), at(u0, depth, z1)], kind)
             frame = concrete_uv(0, 1.5, 0, 0.3)
-            body.patch([at(u0, 0, z0), at(u1, 0, z0), at(u1, depth, z0), at(u0, depth, z0)], "concrete", frame)
+            # 땅에 닿는 바닥은 도로와 겹쳐 깜빡이므로 만들지 않는다.
+            if z0 > 0:
+                body.patch([at(u0, 0, z0), at(u1, 0, z0), at(u1, depth, z0), at(u0, depth, z0)], "concrete", frame)
             body.patch([at(u0, depth, z1), at(u1, depth, z1), at(u1, 0, z1), at(u0, 0, z1)], "concrete", frame)
             body.patch([at(u0, 0, z0), at(u0, depth, z0), at(u0, depth, z1), at(u0, 0, z1)], "concrete", frame)
             body.patch([at(u1, depth, z0), at(u1, 0, z0), at(u1, 0, z1), at(u1, depth, z1)], "concrete", frame)
@@ -592,40 +453,14 @@ STYLES = {
 
 def make(name):
     """같은 이름의 장면을 비우고 모델을 새로 만든다."""
-    global rng
-    rng = np.random.default_rng(7)
+    kit.seed(7)
     style = STYLES[name]
-    scene = bpy.data.scenes.get(name) or bpy.data.scenes.new(name)
-    for item in list(scene.objects):
-        bpy.data.objects.remove(item, do_unlink=True)
     materials = [
         make_material(f"{name}-wall", style.wall(), 0.95),
         make_material(f"{name}-parts", atlas_texture(style), 0.8),
     ]
-    body, deco = Builder(), Builder()
+    body, deco = Builder(REGIONS), Builder(REGIONS)
     build_walls(body, style)
     build_roof(body, style)
     style.decorate(deco, style.height)
-    items = [body.build("body", scene, materials), deco.build("deco_roof", scene, materials[1:])]
-    bpy.context.window.scene = scene
-    for item in items:
-        item.data.calc_loop_triangles()
-        print(name, item.name, "triangles", len(item.data.loop_triangles), "size", [round(v, 3) for v in item.dimensions])
-    return items
-
-
-def export(path):
-    """이 장면만 GLB로 내보낸다."""
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        use_active_scene=True,
-        export_yup=True,
-        export_apply=True,
-        export_image_format="JPEG",
-        export_image_quality=82,
-        export_draco_mesh_compression_enable=False,
-        export_cameras=False,
-        export_lights=False,
-        export_animations=False,
-    )
+    return kit.finish(name, body, deco, materials)
