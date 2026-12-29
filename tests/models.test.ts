@@ -11,9 +11,11 @@ import { buildingKinds, kindsIn, matchKind, type BuildingKind } from '../src/wor
 import { city } from '../src/world/city';
 import { flatPractice } from '../src/world/flatPractice';
 import { isRamp, type BoxShape } from '../src/world/shapes';
+import { trialZone } from '../src/world/trialZone';
 import { makeGlb, type GlbBox } from './makeGlb';
 
 const boxes = city.shapes.filter((s): s is BoxShape => !isRamp(s) && !s.road);
+const trial = new Set<unknown>(trialZone.shapes);
 const kind = (name: string) => buildingKinds.find((k) => k.name === name)!;
 const respond = (body: BodyInit | null, init: ResponseInit = {}) =>
   vi.fn(async (_url: string) => new Response(body, init));
@@ -30,6 +32,8 @@ describe('건물 종류', () => {
   it('네 구역의 모든 건물에 종류가 있고, 모든 종류가 도시에 쓰인다', () => {
     const used = new Set<BuildingKind>();
     for (const box of boxes) {
+      // 가운데 시험 구역은 크기가 제각각이라 창문 무늬만 그린다.
+      if (trial.has(box)) continue;
       const match = matchKind(box);
       if (match) used.add(match.kind);
       else if (box.look && box.look !== 'podium' && box.look !== 'hidden') throw new Error(JSON.stringify(box));
@@ -52,7 +56,7 @@ describe('건물 종류', () => {
   it('도로와 벽 경사면을 뺀 도시의 충돌 모양이 뜻하지 않게 바뀌지 않는다', () => {
     const added = new Set<unknown>(city.wallRails!.flatMap(({ shapes }) => shapes));
     const buildings = city.shapes.filter((s) => !added.has(s) && (isRamp(s) || !s.road));
-    expect(fingerprint(buildings)).toBe('1puybak');
+    expect(fingerprint(buildings.map((shape) => ({ ...shape, look: undefined })))).toBe('1clsiue');
   });
 
   it('docs/MODELS.md의 표가 코드와 같다', () => {

@@ -10,6 +10,7 @@ export const TRIAL_LIFT = 24;
 const roof = (x0: number, x1: number, z0: number, z1: number, height: number): BoxShape => ({
   base: { x: (x0 + x1) / 2, y: 0, z: (z0 + z1) / 2 },
   size: { x: x1 - x0, y: height + TRIAL_LIFT, z: z1 - z0 },
+  look: 'block',
 });
 
 const tower = (x: number, z: number, size: number, height: number): BoxShape =>
@@ -42,8 +43,8 @@ const buildings: readonly Shape[] = [
   ...launchRamp({ at: at(-75, 10, -7) }, { length: 10, width: 10, angleDeg: 25 }),
   roof(-84, -60, -92, -24, 8),
   // 안전한 길 3: 크레인 팔에 로프를 걸고 큰길을 건넌다 (로프)
-  { base: at(-40, 36, -83), size: sized(4, 3, 30) },
-  roof(-43, -37, -100, -94, 36),
+  { base: at(-40, 36, -83), size: sized(4, 3, 30), look: 'mast' },
+  { ...roof(-43, -37, -100, -94, 36), look: 'mast' },
   roof(-30, 10, -92, -70, 2.5),
   // 같은 큰길을 로프 없이 건너는 방법: 남쪽 광고판 벽을 달린 뒤 벽을 차고 뛴다 (벽)
   { base: at(-41, 2, -69.25), size: sized(34, 17, 1.5) },

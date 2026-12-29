@@ -2,8 +2,8 @@ import type { Challenge } from './challenges';
 import type { District } from './districts';
 import { addScaled, cross, dot, length, scale, vec3, type Vec3 } from '../physics/vec3';
 
-/** 상자의 종류. 화면에서 색을 정할 때 쓴다. */
-export type BoxLook = 'home' | 'office' | 'site' | 'tower' | 'podium' | 'mast' | 'hidden';
+/** 상자의 종류. 화면에서 모습을 정할 때 쓴다. block은 시험 구역의 크기가 제각각인 빌딩이다. */
+export type BoxLook = 'home' | 'block' | 'office' | 'site' | 'tower' | 'podium' | 'mast' | 'hidden';
 
 /** 충돌 모양이자, 모델이 없을 때 보이는 모양. base는 바닥 한가운데. */
 export interface BoxShape {
