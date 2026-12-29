@@ -5,9 +5,20 @@ import {
   groundAccelerate,
   wishDirection,
 } from './acceleration';
-import type { CapsuleCollider } from './collisionWorld';
+import type { CapsuleCollider, SweepHit } from './collisionWorld';
 import { slideMove } from './slideMove';
-import { addScaled, dot, horizontalSpeed, length, lerpVec3, scale, vec3, type Vec3 } from './vec3';
+import {
+  addScaled,
+  dot,
+  horizontalSpeed,
+  length,
+  lerpVec3,
+  normalize,
+  projectOnPlane,
+  scale,
+  vec3,
+  type Vec3,
+} from './vec3';
 
 export interface PlayerInput {
   /** 앞 +1, 뒤 -1 */
@@ -29,12 +40,18 @@ export interface BhopResult {
 
 type PlayerConfig = typeof config.player;
 
+const UP = vec3(0, 1, 0);
+const cosDeg = (deg: number) => Math.cos((deg * Math.PI) / 180);
+
 /** 플레이어의 이동 상태. 위치는 발바닥 기준이다. */
 export class Player {
   velocity: Vec3 = vec3(0, 0, 0);
   grounded = false;
   lastBhop: BhopResult | null = null;
 
+  /** 밟고 있는 면. grounded일 때만 의미가 있다. */
+  private groundNormal: Vec3 = UP;
+  private onLaunchRamp = false;
   private previous: Vec3;
   private current: Vec3;
   private ticksOnGround = Infinity;
@@ -73,16 +90,12 @@ export class Player {
       if (wantsJump) {
         this.jump(windowTicks);
       } else {
-        if (this.ticksOnGround >= windowTicks) {
-          this.velocity = applyFriction(this.velocity, s.friction, s.stopSpeed, dt);
-        }
-        if (wishDir) {
-          this.velocity = groundAccelerate(this.velocity, wishDir, s.runSpeed, s.groundAccel, dt);
-        }
+        this.moveOnGround(wishDir, windowTicks, dt);
         this.ticksOnGround++;
       }
     }
 
+    // 점프한 스텝에는 다시 바닥에 붙이지 않는다.
     const airborne = !this.grounded;
     if (airborne) {
       if (wishDir) {
@@ -101,14 +114,37 @@ export class Player {
     this.limitSpeed();
 
     const halfHeight = s.capsuleHeight / 2;
-    const start = addScaled(this.current, vec3(0, halfHeight, 0), 1);
+    const start = addScaled(this.current, UP, halfHeight);
     const moved = slideMove(this.collider, start, this.velocity, dt, s.skin);
     this.velocity = { ...moved.velocity };
     if (airborne) this.velocity.y -= (s.gravity * dt) / 2;
 
-    const center = this.findGround(moved.center);
-    this.current = addScaled(center, vec3(0, halfHeight, 0), -1);
+    const center = this.findGround(moved.center, moved.contacts);
+    this.current = addScaled(center, UP, -halfHeight);
     this.limitSpeed();
+  }
+
+  private moveOnGround(wishDir: Vec3 | null, windowTicks: number, dt: number): void {
+    const s = this.settings;
+    const normal = this.groundNormal;
+    const along = wishDir && normalize(projectOnPlane(wishDir, normal));
+    // 면의 법선은 수평으로 볼 때 내리막 쪽을 향한다.
+    const downhill =
+      wishDir !== null &&
+      normal.y < cosDeg(s.downhillMinDeg) &&
+      dot(wishDir, normalize(vec3(normal.x, 0, normal.z))) > 0.1;
+    const slippery = downhill || (this.onLaunchRamp && wishDir !== null);
+
+    if (downhill) {
+      const pull = projectOnPlane(vec3(0, -s.gravity, 0), normal);
+      this.velocity = addScaled(this.velocity, pull, dt);
+    }
+    if (!slippery && this.ticksOnGround >= windowTicks) {
+      this.velocity = applyFriction(this.velocity, s.friction, s.stopSpeed, dt);
+    }
+    if (along) {
+      this.velocity = groundAccelerate(this.velocity, along, s.runSpeed, s.groundAccel, dt);
+    }
   }
 
   private jump(windowTicks: number): void {
@@ -120,28 +156,57 @@ export class Player {
       };
     }
     this.lastJumpSpeed = speed;
-    this.velocity = vec3(this.velocity.x, this.settings.jumpSpeed, this.velocity.z);
+    // 오르막에서 뛰면 올라가던 속도를 유지한 채 더한다.
+    const rise = Math.max(0, this.velocity.y) + this.settings.jumpSpeed;
+    this.velocity = vec3(this.velocity.x, rise, this.velocity.z);
     this.grounded = false;
     this.ticksSinceJumpPress = Infinity;
   }
 
-  /** 발밑의 걸을 수 있는 면을 찾아 착지시키고, 바닥에서 skin만큼 띄운 위치를 돌려준다. */
-  private findGround(center: Vec3): Vec3 {
-    const { groundProbe, skin, maxWalkableSlopeDeg } = this.settings;
+  /** 걸을 수 있는 면을 찾아 착지시키고, 바닥에서 skin만큼 띄운 위치를 돌려준다. */
+  private findGround(center: Vec3, contacts: readonly SweepHit[]): Vec3 {
+    const s = this.settings;
     const wasGrounded = this.grounded;
     this.grounded = false;
 
-    const hit = this.collider.sweep(center, vec3(0, -groundProbe, 0));
-    if (!hit) return center;
-    const walkable = hit.normal.y >= Math.cos((maxWalkableSlopeDeg * Math.PI) / 180);
-    const leaving = dot(this.velocity, hit.normal) > 0.01;
-    if (!walkable || leaving) return center;
+    // 이번 이동에서 부딪혀 올라탄 면이 있으면 그 면이 바닥이다.
+    const steppedOn = contacts.findLast(
+      (hit) => this.isWalkable(hit) && hit.onFace && Math.abs(dot(this.velocity, hit.normal)) < 0.01,
+    );
+    if (steppedOn) {
+      this.standOn(steppedOn, wasGrounded);
+      return center;
+    }
 
+    const speed = length(this.velocity);
+    const snapping = wasGrounded && speed <= s.groundSnapMaxSpeed;
+    const reach = snapping ? s.groundSnap : s.groundProbe;
+    const hit = this.collider.sweep(center, vec3(0, -reach, 0));
+    if (!hit || !this.isWalkable(hit)) return center;
+
+    const distance = hit.fraction * reach;
+    if (snapping) {
+      // 옥상 가장자리의 모서리로는 끌어내리지 않는다.
+      if (distance > s.groundProbe && !hit.onFace) return center;
+    } else if (dot(this.velocity, hit.normal) > 0.01) {
+      return center;
+    }
+
+    this.standOn(hit, wasGrounded);
+    if (snapping) this.velocity = scale(normalize(this.velocity), speed);
+    return addScaled(center, UP, -Math.max(0, distance - s.skin / hit.normal.y));
+  }
+
+  private isWalkable(hit: SweepHit): boolean {
+    return hit.normal.y >= cosDeg(this.settings.maxWalkableSlopeDeg);
+  }
+
+  private standOn(hit: SweepHit, wasGrounded: boolean): void {
     this.grounded = true;
     if (!wasGrounded) this.ticksOnGround = 0;
-    this.velocity = vec3(this.velocity.x, 0, this.velocity.z);
-    const drop = hit.fraction * groundProbe - skin;
-    return addScaled(center, vec3(0, -1, 0), Math.max(0, drop));
+    this.groundNormal = hit.onFace ? hit.normal : UP;
+    this.onLaunchRamp = hit.launch;
+    this.velocity = projectOnPlane(this.velocity, this.groundNormal);
   }
 
   private limitSpeed(): void {

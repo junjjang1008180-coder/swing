@@ -28,6 +28,11 @@ export const config = {
     skin: 0.01,
     /** 발밑에서 바닥을 찾는 거리 */
     groundProbe: 0.03,
+    /** 달리는 속도에서는 경사가 꺾여도 이 높이까지 바닥에 붙는다. 더 빠르면 그대로 날아간다. */
+    groundSnap: 0.3,
+    groundSnapMaxSpeed: 9,
+    /** 이보다 가파른 면에서 내려가는 쪽으로 입력하면 마찰 없이 가속한다. */
+    downhillMinDeg: 5,
   },
   rope: {
     maxLength: 60,

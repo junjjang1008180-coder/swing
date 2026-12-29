@@ -4,7 +4,7 @@ import { CollisionWorld } from '../src/physics/collisionWorld';
 import { FixedStepper } from '../src/physics/fixedStepper';
 import { lerpVec3 } from '../src/physics/vec3';
 import { config } from '../src/config';
-import { practiceScene } from '../src/world/practice';
+import { flatPractice } from '../src/world/flatPractice';
 
 function countSteps(fps: number, seconds: number): number {
   const stepper = new FixedStepper(120, 0.1);
@@ -43,7 +43,7 @@ it('시선의 위아래 각도를 제한하고 오른쪽 이동은 오른쪽을 
 });
 
 it('충돌체가 배치 데이터와 같은 위치에 있다', async () => {
-  const world = await CollisionWorld.create(practiceScene.boxes, config.player);
+  const world = await CollisionWorld.create(flatPractice.shapes, config.player);
   const down = { x: 0, y: -1, z: 0 };
   expect(world.raycast({ x: 0, y: 5, z: 0 }, down, 20)).toBeCloseTo(5);
   expect(world.raycast({ x: 12, y: 5, z: 0 }, down, 20)).toBeCloseTo(1);

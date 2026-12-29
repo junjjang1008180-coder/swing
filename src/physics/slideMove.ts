@@ -1,4 +1,4 @@
-import type { CapsuleCollider } from './collisionWorld';
+import type { CapsuleCollider, SweepHit } from './collisionWorld';
 import { addScaled, cross, dot, length, scale, vec3, type Vec3 } from './vec3';
 
 const MAX_BUMPS = 5;
@@ -38,11 +38,11 @@ export function slideMove(
   startVelocity: Vec3,
   dt: number,
   skin: number,
-): { center: Vec3; velocity: Vec3 } {
+): { center: Vec3; velocity: Vec3; contacts: SweepHit[] } {
   let center = start;
   let velocity = startVelocity;
   let remaining = dt;
-  const planes: Vec3[] = [];
+  const contacts: SweepHit[] = [];
 
   for (let i = 0; i < MAX_BUMPS; i++) {
     const speed = length(velocity);
@@ -65,8 +65,11 @@ export function slideMove(
     remaining -= travel / speed;
     if (remaining <= 1e-9) break;
 
-    planes.push(hit.normal);
-    velocity = clipToPlanes(velocity, planes);
+    contacts.push(hit);
+    velocity = clipToPlanes(
+      velocity,
+      contacts.map((contact) => contact.normal),
+    );
   }
-  return { center: collider.separate(center, skin), velocity };
+  return { center: collider.separate(center, skin), velocity, contacts };
 }

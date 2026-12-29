@@ -9,11 +9,13 @@ export class PauseMenu {
   constructor(
     private readonly root: HTMLElement,
     options: Options,
+    links: readonly { text: string; href: string }[],
   ) {
     root.replaceChildren(
       this.message,
       this.checkbox('자동 점프 (Space를 누르고 있으면 반복)', options, 'autoJump'),
       this.checkbox('낙하를 포함한 전체 속도 표시', options, 'showTotalSpeed'),
+      this.linkList(links),
     );
   }
 
@@ -24,6 +26,17 @@ export class PauseMenu {
 
   hide(): void {
     this.root.hidden = true;
+  }
+
+  private linkList(links: readonly { text: string; href: string }[]): HTMLElement {
+    const nav = document.createElement('nav');
+    for (const { text, href } of links) {
+      const link = document.createElement('a');
+      link.textContent = text;
+      link.href = href;
+      nav.append(link);
+    }
+    return nav;
   }
 
   private checkbox(text: string, options: Options, key: keyof Options): HTMLElement {

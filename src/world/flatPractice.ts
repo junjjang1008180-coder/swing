@@ -10,10 +10,10 @@ const box = (x: number, z: number, sx: number, sy: number, sz: number): BoxShape
 });
 
 /** 길이 200m의 평평한 연습장. -Z 방향으로 달린다. */
-export const practiceScene: Scene = {
+export const flatPractice: Scene = {
   spawn: { x: 0, y: 0.05, z: LENGTH / 2 - 5 },
   floor: { width: WIDTH, length: LENGTH },
-  boxes: [
+  shapes: [
     { base: { x: 0, y: -1, z: 0 }, size: { x: WIDTH, y: 1, z: LENGTH } },
     // 둘레 벽
     box(-(WIDTH + WALL) / 2, 0, WALL, 6, LENGTH),

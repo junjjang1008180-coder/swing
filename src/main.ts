@@ -10,7 +10,7 @@ import { View } from './render/view';
 import { DebugStats } from './ui/debugStats';
 import { PauseMenu } from './ui/pauseMenu';
 import { Speedometer } from './ui/speedometer';
-import { practiceScene } from './world/practice';
+import { sceneFromUrl, sceneLinks } from './world/scenes';
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -20,13 +20,13 @@ function element<T extends HTMLElement>(id: string): T {
 
 async function start(): Promise<void> {
   const canvas = element<HTMLCanvasElement>('game');
-  const scene = practiceScene;
-  const collision = await CollisionWorld.create(scene.boxes, config.player);
+  const scene = sceneFromUrl(location.search);
+  const collision = await CollisionWorld.create(scene.shapes, config.player);
 
   const view = new View(canvas, scene);
   const stats = new DebugStats(element('stats'));
   const speedometer = new Speedometer(element('hud'), config.hud, config.options);
-  const menu = new PauseMenu(element('menu'), config.options);
+  const menu = new PauseMenu(element('menu'), config.options, sceneLinks);
   const keyboard = new Keyboard(window);
   const look = new Look(config.view.mouseSensitivity, config.view.maxPitchDeg);
   const player = new Player(collision, config.player, config.options, scene.spawn);

@@ -1,28 +1,83 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { BoxShape } from '../world/shapes';
-import { addScaled, scale, vec3, type Vec3 } from './vec3';
+import {
+  centroid,
+  isRamp,
+  rampFaces,
+  type BoxShape,
+  type Face,
+  type RampShape,
+  type Shape,
+} from '../world/shapes';
+import { addScaled, dot, length, scale, vec3, type Vec3 } from './vec3';
 
 const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
 
 /** Rapier는 32비트라서 도형이 200m를 넘으면 스윕이 빗나간다. 큰 상자는 이 크기 이하로 나눈다. */
 const MAX_COLLIDER_SIZE = 25;
 
-function splitSpan(center: number, size: number): { center: number; half: number }[] {
+interface Span {
+  center: number;
+  half: number;
+  /** 이 축의 -1 또는 +1 쪽이 이웃 조각과 맞닿아 있는지 */
+  isHidden: (side: number) => boolean;
+}
+
+function splitSpan(center: number, size: number): Span[] {
   const count = Math.ceil(size / MAX_COLLIDER_SIZE);
   const part = size / count;
   return Array.from({ length: count }, (_, i) => ({
     center: center - size / 2 + part * (i + 0.5),
     half: part / 2,
+    isHidden: (side) => (side < 0 && i > 0) || (side > 0 && i < count - 1),
   }));
 }
 
-/** 축과 0.8도 안으로 나란한 법선은 수치 오차로 보고 축에 맞춘다. 착지할 때 속도가 흔들리지 않게 한다. */
-function cleanNormal({ x, y, z }: Vec3): Vec3 {
-  const nearAxis = 0.9999;
-  if (Math.abs(x) > nearAxis) return vec3(Math.sign(x), 0, 0);
-  if (Math.abs(y) > nearAxis) return vec3(0, Math.sign(y), 0);
-  if (Math.abs(z) > nearAxis) return vec3(0, 0, Math.sign(z));
-  return vec3(x, y, z);
+/** 이 각도 안에서 실제 면과 나란한 법선은 수치 오차로 보고 면의 법선에 맞춘다. */
+const FACE_TOLERANCE = Math.cos((0.8 * Math.PI) / 180);
+
+const BOX_NORMALS = [
+  vec3(1, 0, 0),
+  vec3(-1, 0, 0),
+  vec3(0, 1, 0),
+  vec3(0, -1, 0),
+  vec3(0, 0, 1),
+  vec3(0, 0, -1),
+];
+
+interface Surface {
+  normals: readonly Vec3[];
+  /** 이웃 조각과 맞닿아 가려진 면의 법선. 플레이어가 실제로 닿을 수 없다. */
+  hidden: readonly Vec3[];
+  launch: boolean;
+}
+
+/**
+ * 스윕이 알려 준 법선에 해당하는 실제 면의 법선을 찾는다. 진짜 모서리에 닿았으면 undefined.
+ * 이음새에서는 보이는 면과 가려진 면 사이의 모서리에 걸릴 수 있는데, 이때는 보이는 면으로 본다.
+ */
+function findFace(raw: Vec3, { normals, hidden }: Surface): Vec3 | undefined {
+  const face = normals.find((normal) => dot(normal, raw) > FACE_TOLERANCE);
+  if (face) return face;
+  for (const cap of hidden) {
+    for (const normal of normals) {
+      if (hidden.includes(normal)) continue;
+      // raw = a * normal + b * cap 을 풀어 두 면 사이(a, b > 0)인지 본다.
+      const c = dot(normal, cap);
+      const det = 1 - c * c;
+      if (det < 1e-3) continue;
+      const a = (dot(raw, normal) - c * dot(raw, cap)) / det;
+      const b = (dot(raw, cap) - c * dot(raw, normal)) / det;
+      const rest = addScaled(addScaled(raw, normal, -a), cap, -b);
+      if (a > 0.1 && b > 0 && length(rest) < 0.03) return normal;
+    }
+  }
+  return undefined;
+}
+
+/** 같은 자리에서 마주 보는 두 면은 같은 열쇠를 갖는다. */
+function faceKey({ points }: Face): string {
+  const { x, y, z } = centroid(points);
+  return [x, y, z].map((v) => Math.round(v * 1000)).join();
 }
 
 export interface SweepHit {
@@ -30,6 +85,10 @@ export interface SweepHit {
   fraction: number;
   /** 면에서 바깥으로 나오는 방향 */
   normal: Vec3;
+  /** 모서리가 아니라 평평한 면에 닿았는지 */
+  onFace: boolean;
+  /** 점프대인지. 달려 올라갈 때 마찰을 적용하지 않는다. */
+  launch: boolean;
 }
 
 /** 플레이어 이동이 필요로 하는 충돌 검사. 위치는 모두 캡슐 중심이다. */
@@ -45,37 +104,38 @@ export class CollisionWorld implements CapsuleCollider {
   private readonly capsule: RAPIER.Capsule;
   private readonly halfSegment: number;
   private readonly radius: number;
+  private readonly surfaces = new Map<number, Surface>();
 
-  private constructor(boxes: readonly BoxShape[], radius: number, height: number) {
+  private constructor(shapes: readonly Shape[], radius: number, height: number) {
     this.radius = radius;
     this.halfSegment = height / 2 - radius;
     this.capsule = new RAPIER.Capsule(this.halfSegment, radius);
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-    for (const { base, size } of boxes) {
-      for (const x of splitSpan(base.x, size.x)) {
-        for (const y of splitSpan(base.y + size.y / 2, size.y)) {
-          for (const z of splitSpan(base.z, size.z)) {
-            this.world.createCollider(
-              RAPIER.ColliderDesc.cuboid(x.half, y.half, z.half).setTranslation(
-                x.center,
-                y.center,
-                z.center,
-              ),
-            );
-          }
-        }
-      }
+    const ramps = shapes.filter(isRamp).map((ramp) => ({ ramp, faces: rampFaces(ramp) }));
+    const faceCounts = new Map<string, number>();
+    for (const face of ramps.flatMap(({ faces }) => faces)) {
+      const key = faceKey(face);
+      faceCounts.set(key, (faceCounts.get(key) ?? 0) + 1);
     }
+    for (const { ramp, faces } of ramps) {
+      const hidden = faces.filter((face) => faceCounts.get(faceKey(face))! > 1);
+      this.addRamp(
+        ramp,
+        faces.map((face) => face.normal),
+        hidden.map((face) => face.normal),
+      );
+    }
+    for (const shape of shapes) if (!isRamp(shape)) this.addBox(shape);
     // 새 충돌체를 레이캐스트 등에서 찾을 수 있게 한다.
     this.world.step();
   }
 
   static async create(
-    boxes: readonly BoxShape[],
+    shapes: readonly Shape[],
     capsule: { capsuleRadius: number; capsuleHeight: number },
   ): Promise<CollisionWorld> {
     await RAPIER.init();
-    return new CollisionWorld(boxes, capsule.capsuleRadius, capsule.capsuleHeight);
+    return new CollisionWorld(shapes, capsule.capsuleRadius, capsule.capsuleHeight);
   }
 
   /** 맞은 면까지의 거리. 없으면 null. direction은 길이 1이어야 한다. */
@@ -88,7 +148,16 @@ export class CollisionWorld implements CapsuleCollider {
     // stopAtPenetration=false: 이미 닿아 있어도 면을 따라가거나 벗어나는 이동은 막지 않는다.
     const hit = this.world.castShape(center, NO_ROTATION, motion, this.capsule, 0, 1, false);
     if (!hit) return null;
-    return { fraction: hit.time_of_impact, normal: cleanNormal(hit.normal1) };
+    const surface = this.surfaces.get(hit.collider.handle)!;
+    const { x, y, z } = hit.normal1;
+    const raw = vec3(x, y, z);
+    const face = findFace(raw, surface);
+    return {
+      fraction: hit.time_of_impact,
+      normal: face ?? raw,
+      onFace: face !== undefined,
+      launch: surface.launch,
+    };
   }
 
   separate(center: Vec3, gap: number): Vec3 {
@@ -109,5 +178,47 @@ export class CollisionWorld implements CapsuleCollider {
       result = addScaled(result, push, 1);
     }
     return result;
+  }
+
+  private addBox({ base, size }: BoxShape): void {
+    for (const x of splitSpan(base.x, size.x)) {
+      for (const y of splitSpan(base.y + size.y / 2, size.y)) {
+        for (const z of splitSpan(base.z, size.z)) {
+          const collider = this.world.createCollider(
+            RAPIER.ColliderDesc.cuboid(x.half, y.half, z.half).setTranslation(
+              x.center,
+              y.center,
+              z.center,
+            ),
+          );
+          this.surfaces.set(collider.handle, {
+            normals: BOX_NORMALS,
+            hidden: BOX_NORMALS.filter(
+              (n) => x.isHidden(n.x) || y.isHidden(n.y) || z.isHidden(n.z),
+            ),
+            launch: false,
+          });
+        }
+      }
+    }
+  }
+
+  private addRamp(ramp: RampShape, normals: Vec3[], hidden: Vec3[]): void {
+    const points = ramp.sections.flat();
+    // 꼭짓점을 중심 기준으로 넣어야 원점에서 먼 곳에서도 정밀도가 유지된다.
+    const center = centroid(points);
+    const local = new Float32Array(
+      points.flatMap((p) => [p.x - center.x, p.y - center.y, p.z - center.z]),
+    );
+    const desc = RAPIER.ColliderDesc.convexHull(local);
+    if (!desc) throw new Error('경사로 모양이 올바르지 않습니다');
+    const collider = this.world.createCollider(
+      desc.setTranslation(center.x, center.y, center.z),
+    );
+    this.surfaces.set(collider.handle, {
+      normals,
+      hidden,
+      launch: ramp.ramp === 'launch',
+    });
   }
 }
