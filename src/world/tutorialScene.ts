@@ -40,13 +40,13 @@ const lessons: readonly Lesson[] = [
   { id: 'wall', text: '오른쪽 벽에 비스듬히 뛰어 W를 누르면 벽을 달립니다. 벽에서 Space로 차고 나가세요', reach: afterWall },
   {
     id: 'rope',
-    text: '뛰면서 노란 크레인을 보고 마우스 왼쪽(Q)을 누르고 있으면 갈고리가 걸립니다. 앞으로 흔들릴 때 놓고 더블점프로 건너세요',
+    text: '뛰면서 노란 크레인을 보고 마우스 왼쪽(Q)을 누르고 있으면 레이저가 꽂힙니다. 앞으로 흔들릴 때 놓고 더블점프로 건너세요',
     reach: afterRope,
     hook: vec3(0, 59, -12.6),
   },
   {
     id: 'reel',
-    text: '탑 꼭대기에 갈고리를 걸고 Shift를 누르고 있으면 감으며 올라갑니다',
+    text: '탑 꼭대기에 레이저를 꽂고 Shift를 누르고 있으면 끌려 올라갑니다',
     reach: tower,
     hook: vec3(0, 68, -72.8),
   },

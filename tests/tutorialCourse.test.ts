@@ -26,7 +26,7 @@ describe('튜토리얼 진행', () => {
 
   it('기술마다 안내가 하나씩 있고 메뉴에서 갈 수 있다', () => {
     const text = steps.map((step) => step.text).join('\n');
-    for (const word of ['WASD', 'Space', '한 번 더', '착지', '벽', '갈고리', 'Shift', '경사', '구멍']) expect(text).toContain(word);
+    for (const word of ['WASD', 'Space', '한 번 더', '착지', '벽', '레이저', 'Shift', '경사', '구멍']) expect(text).toContain(word);
     expect(sceneFromUrl('?scene=tutorial')).toBe(tutorialScene);
     expect(sceneLinks.some(({ href }) => href === '?scene=tutorial')).toBe(true);
   });

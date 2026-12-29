@@ -58,18 +58,18 @@ function burst(
   source.stop(at + length);
 }
 
-/** 갈고리 발사: 짧게 튕기고 줄이 풀려 나간다. */
+/** 레이저 발사: 높은 음에서 빠르게 떨어진다. */
 export function playFire(out: AudioNode, noise: AudioBuffer, at: number): void {
-  burst(out, noise, { at, peak: 1.3, attack: 0.005, length: 0.18, filter: 'bandpass', from: 900, to: 3800, q: 1.5 });
-  tone(out, { at, peak: 0.4, attack: 0.003, length: 0.1, type: 'triangle', from: 420, to: 140 });
+  tone(out, { at, peak: 0.16, attack: 0.002, length: 0.17, type: 'sawtooth', from: 2400, to: 220 });
+  tone(out, { at, peak: 0.3, attack: 0.002, length: 0.2, type: 'sine', from: 1500, to: 160 });
+  burst(out, noise, { at, peak: 0.35, attack: 0.002, length: 0.08, filter: 'highpass', from: 5000, to: 2500 });
 }
 
-/** 걸림: 금속이 맞물리는 소리. 배음이 어긋나야 쇠처럼 들린다. */
+/** 꽂힘: 지직거리며 낮게 울린다. */
 export function playHook(out: AudioNode, noise: AudioBuffer, at: number): void {
-  burst(out, noise, { at, peak: 0.35, attack: 0.001, length: 0.04, filter: 'highpass', from: 2500, to: 2500 });
-  for (const [ratio, peak, length] of [[1, 0.2, 0.2], [1.52, 0.14, 0.15], [2.76, 0.1, 0.1]] as const) {
-    tone(out, { at, peak, attack: 0.001, length, type: 'sine', from: 760 * ratio });
-  }
+  burst(out, noise, { at, peak: 0.6, attack: 0.001, length: 0.14, filter: 'bandpass', from: 4200, to: 900, q: 2 });
+  tone(out, { at, peak: 0.12, attack: 0.002, length: 0.2, type: 'square', from: 180, to: 90 });
+  tone(out, { at, peak: 0.16, attack: 0.002, length: 0.16, type: 'sine', from: 880, to: 1320 });
 }
 
 /** 착지: 셀수록 낮고 크게 울린다. volume은 0~1. */

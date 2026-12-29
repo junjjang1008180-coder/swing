@@ -196,7 +196,7 @@ export class View {
       thirdPerson && cameraDistance > config.thirdPerson.hideDistance;
     for (const hand of ['left', 'right'] as const) {
       const from = thirdPerson ? this.character.handPosition(hand, this.hand) : null;
-      this.ropes[hand].update(this.camera, ropes[hand], from);
+      this.ropes[hand].update(this.camera, ropes[hand], from, frameTime);
     }
     this.renderer.render(this.scene, this.camera);
   }
