@@ -40,12 +40,18 @@ function run(seconds: number, inputAt: (i: number) => Partial<PlayerInput> = () 
 }
 
 describe('소리와 흔들림을 낼 순간', () => {
+  /** 공기 저항을 받으며 이 높이에서 떨어졌을 때의 속도 */
+  const fallSpeed = (height: number) => {
+    const { gravity, dragFall } = config.player;
+    return Math.sqrt((gravity / dragFall) * (1 - Math.exp(-2 * dragFall * height)));
+  };
+
   it('착지할 때 한 번만, 떨어진 높이에 맞는 세기로 알린다', () => {
     start(vec3(0, 9, 0));
     const landed = run(2).filter(({ kind }) => kind === 'land');
     expect(landed).toHaveLength(1);
     expect(landed[0]).toMatchObject({ kind: 'land' });
-    expect((landed[0] as { impact: number }).impact).toBeCloseTo(Math.sqrt(2 * config.player.gravity * 9), 0);
+    expect((landed[0] as { impact: number }).impact).toBeCloseTo(fallSpeed(9), 0);
   });
 
   it('달리는 중이거나 순간이동했을 때는 착지로 알리지 않는다', () => {

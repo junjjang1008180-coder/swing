@@ -28,7 +28,9 @@ describe('벽 달리기', () => {
     run(player, 120, forward);
     expect(player.wallNormal).toEqual(vec3(-1, 0, 0));
     expect(player.position.y).toBeGreaterThan(26);
-    expect(-player.velocity.z).toBeCloseTo(15, 1);
+    // 벽에 닿기 전에 방향을 틀어, 벽 쪽으로 가던 속도의 일부가 앞으로 돌아온다.
+    expect(-player.velocity.z).toBeGreaterThan(14.95);
+    expect(-player.velocity.z).toBeLessThan(Math.hypot(4, 15));
   });
 
   it('정해진 시간이 지나면 떨어진다', () => {
@@ -65,7 +67,7 @@ describe('벽 점프', () => {
     run(player, 1, { ...forward, jumpPressed: true });
     expect(player.velocity.x).toBeCloseTo(-config.wall.jumpOut, 1);
     expect(player.velocity.y).toBeGreaterThan(config.wall.jumpUp - 1);
-    expect(-player.velocity.z).toBeCloseTo(15, 1);
+    expect(-player.velocity.z).toBeGreaterThan(14.95);
   });
 
   it('같은 벽을 계속 차며 올라갈 수 없다', () => {

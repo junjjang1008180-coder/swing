@@ -2,6 +2,8 @@ import { config } from '../config';
 import { isRamp, type Shape } from '../world/shapes';
 import {
   airAccelerate,
+  airSteer,
+  applyDrag,
   applyFriction,
   groundAccelerate,
   wishDirection,
@@ -61,6 +63,9 @@ export interface BhopResult {
 
 type PlayerConfig = typeof config.player;
 
+/** 시선이 도는 빠르기를 재는 시간(초). 화면보다 물리가 촘촘해도 고르게 잰다. */
+const YAW_SMOOTHING = 0.05;
+
 const HANDS: readonly Hand[] = ['left', 'right'];
 
 const UP = vec3(0, 1, 0);
@@ -89,6 +94,18 @@ export class Player {
   private ticksSinceJumpPress = Infinity;
   private lastJumpSpeed: number | null = null;
   private canDoubleJump = true;
+  /** 시선을 왼쪽으로 돌리는 빠르기(라디안/초)를 부드럽게 만든 값 */
+  private yawRate = 0;
+  private ticksSinceWallJump = Infinity;
+  /** 다시 나타나 떨어지는 중인지. 착지하거나 뛰거나 로프를 걸 때까지 옆으로 밀지 않아 옥상에 내려앉게 한다. */
+  private dropping = false;
+  /** 마지막으로 탄 경사면의 바깥쪽 법선. 땅을 밟거나 로프를 걸면 잊는다. */
+  private lastRamp: Vec3 | null = null;
+  private lastYaw: number | null = null;
+  /** 세게 착지해 곧 잃을 수평 속도 */
+  private landingLoss = 0;
+  /** 이번 스텝에서 부딪히기 전의 속도 */
+  private arrival: Vec3 = vec3(0, 0, 0);
   private readonly ticksHooking: Record<Hand, number> = { left: 0, right: 0 };
 
   constructor(
@@ -118,6 +135,8 @@ export class Player {
 
     this.previous = this.current;
     this.updateHooks(input, dt);
+    this.trackYaw(input.yaw, dt);
+    this.ticksSinceWallJump++;
     this.ticksSinceJumpPress = input.jumpPressed ? 0 : this.ticksSinceJumpPress + 1;
 
     if (this.grounded) {
@@ -146,11 +165,27 @@ export class Player {
           s.airAccel,
           dt,
         );
+        if (this.canSteer(input, wishDir, dt)) {
+          this.velocity = airSteer(
+            this.velocity,
+            wishDir,
+            { turn: s.airTurn, push: s.airPush, pushSpeed: s.runSpeed },
+            dt,
+          );
+        }
       }
     }
     const gravity = this.wallRun.running ? config.wall.gravity : s.gravity;
     const energy = this.energyAt(this.current);
     if (airborne) {
+      // 매달려 흔들리거나 면을 타는 동안에는 저항을 빼, 그네의 높이와 서핑의 속도를 지킨다.
+      if (!this.surfing && !this.wallRun.running && !this.activeRopes().some((rope) => rope.taut)) {
+        this.velocity = applyDrag(
+          this.velocity,
+          { forward: s.dragForward, from: s.dragFromSpeed, fall: s.dragFall },
+          dt,
+        );
+      }
       // 중력을 이동 앞뒤로 반씩 나눠 적용해 점프 높이를 정확하게 한다.
       this.velocity.y -= (gravity * dt) / 2;
     }
@@ -158,6 +193,7 @@ export class Player {
 
     const halfHeight = s.capsuleHeight / 2;
     const start = addScaled(this.current, UP, halfHeight);
+    this.arrival = this.velocity;
     const moved = slideMove(this.collider, start, this.velocity, dt, s.skin);
     this.velocity = { ...moved.velocity };
     if (airborne) this.velocity.y -= (gravity * dt) / 2;
@@ -165,7 +201,8 @@ export class Player {
     const ropes = this.activeRopes();
     const wasTaut = ropes.some((rope) => rope.taut);
     if (ropes.length > 0) {
-      const solved = solveRopes(this.collider, start, moved.center, this.velocity, ropes, dt, s.skin);
+      const give = input.reel ? undefined : this.ropeSettings;
+      const solved = solveRopes(this.collider, start, moved.center, this.velocity, ropes, dt, s.skin, give);
       moved.center = solved.center;
       this.velocity = solved.velocity;
     }
@@ -196,6 +233,11 @@ export class Player {
       ];
       this.velocity = this.surfAssist.update(this.velocity, contacts, { wishDir, gravity }, dt);
     }
+    if (this.grounded || ropes.length > 0) {
+      this.lastRamp = null;
+      this.dropping = false;
+    }
+    this.lastRamp = this.surfAssist.riding ?? this.lastRamp;
     this.limitSpeed();
   }
 
@@ -215,6 +257,11 @@ export class Player {
     this.ticksSinceJumpPress = Infinity;
     this.lastJumpSpeed = null;
     this.canDoubleJump = true;
+    this.landingLoss = 0;
+    this.lastYaw = null;
+    this.lastRamp = null;
+    this.ticksSinceWallJump = Infinity;
+    this.dropping = true;
     this.wallRun.reset();
     this.surfAssist.reset();
     this.wallNormal = null;
@@ -222,6 +269,35 @@ export class Player {
       this.ropes[hand] = null;
       this.ticksHooking[hand] = Infinity;
     }
+  }
+
+  private canSteer(input: PlayerInput, wishDir: Vec3, dt: number): boolean {
+    if (this.dropping || this.ticksSinceWallJump < config.wall.noSteerTime / dt) return false;
+    return !this.surfing && !this.isStrafing(input) && !this.isLeaningOnWall(wishDir);
+  }
+
+  private trackYaw(yaw: number, dt: number): void {
+    const turned = yaw - (this.lastYaw ?? yaw);
+    this.lastYaw = yaw;
+    const rate = Math.atan2(Math.sin(turned), Math.cos(turned)) / dt;
+    this.yawRate += (rate - this.yawRate) * (1 - Math.exp(-dt / YAW_SMOOTHING));
+  }
+
+  /** 옆 키만 누른 채 같은 쪽으로 시선을 돌리는 중인지. 이때는 버니합 가속에 끼어들지 않는다. */
+  private isStrafing({ forward, right }: PlayerInput): boolean {
+    const least = (this.settings.strafeYawRateDeg * Math.PI) / 180;
+    return forward === 0 && right !== 0 && -Math.sign(right) * this.yawRate > least;
+  }
+
+  /**
+   * 타려는 벽이나 경사면 쪽으로 누르고 있는지. 이때 방향을 틀면 면에 부딪혀 속도를 잃으므로 그대로 다가가게 둔다.
+   * 방금 뛰어오른 경사면은 멀어져도 기억한다.
+   */
+  private isLeaningOnWall(wishDir: Vec3): boolean {
+    if (this.lastRamp !== null && dot(wishDir, this.lastRamp) < 0) return true;
+    const center = addScaled(this.current, UP, this.settings.capsuleHeight / 2);
+    const hit = this.collider.sweep(center, scale(vec3(wishDir.x, -1, wishDir.z), config.wall.noSteerDistance));
+    return hit !== null && !this.isWalkable(hit);
   }
 
   private activeRopes(): Rope[] {
@@ -286,6 +362,11 @@ export class Player {
       const fast = wishDir !== null && length(this.velocity) > s.runSpeed;
       this.velocity = applyFriction(this.velocity, fast ? s.fastFriction : s.friction, s.stopSpeed, dt);
     }
+    if (this.landingLoss > 0 && this.ticksOnGround >= windowTicks) {
+      const speed = length(this.velocity);
+      if (speed > 0) this.velocity = scale(this.velocity, Math.max(0, 1 - this.landingLoss / speed));
+      this.landingLoss = 0;
+    }
     if (along) {
       this.velocity = groundAccelerate(this.velocity, along, s.runSpeed, s.groundAccel, dt);
     }
@@ -297,6 +378,7 @@ export class Player {
     const rise = Math.max(0, this.velocity.y) + this.settings.jumpSpeed;
     this.velocity = vec3(this.velocity.x, rise, this.velocity.z);
     this.grounded = false;
+    this.landingLoss = 0;
     this.ticksSinceJumpPress = Infinity;
   }
 
@@ -314,6 +396,7 @@ export class Player {
     const s = this.settings;
     if (this.wallRun.canJump(dt)) {
       this.velocity = this.wallRun.jump(this.velocity);
+      this.ticksSinceWallJump = 0;
       this.lastJumpSpeed = horizontalSpeed(this.velocity);
       this.canDoubleJump = true;
     } else if (this.surfing) {
@@ -329,6 +412,7 @@ export class Player {
       this.velocity = { ...this.velocity, y: s.doubleJumpSpeed };
       this.lastJumpSpeed = horizontalSpeed(this.velocity);
       this.canDoubleJump = false;
+      this.dropping = false;
       this.doubleJumps++;
     }
     this.ticksSinceJumpPress = Infinity;
@@ -401,8 +485,12 @@ export class Player {
   private standOn(hit: SweepHit, wasGrounded: boolean): void {
     this.grounded = true;
     this.canDoubleJump = true;
-    if (!wasGrounded) this.ticksOnGround = 0;
     this.groundNormal = hit.onFace ? hit.normal : UP;
+    if (!wasGrounded) {
+      this.ticksOnGround = 0;
+      const impact = -dot(this.arrival, this.groundNormal);
+      this.landingLoss = Math.max(0, impact - this.settings.hardLanding) * this.settings.landingGrip;
+    }
     this.ground = hit.onFace ? hit.shape : null;
     this.velocity = projectOnPlane(this.velocity, this.groundNormal);
   }

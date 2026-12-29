@@ -68,15 +68,18 @@ describe('한쪽 로프', () => {
     const player = spawn(open, vec3(0, 60, 0), vec3(0, 0, -speed));
     step(player, { hooks: LEFT, aim: up(60) });
     const rope = player.ropes.left!;
-    const start = rope.length;
+    const start = rope.distanceTo(vec3(0, 60 + HALF, 0));
+    const { maxStretch } = config.rope;
     let highest = energyOf(player);
     const initial = highest;
     for (let i = 0; i < 2400; i++) {
       step(player, { hooks: LEFT });
-      expect(rope.distanceTo(centerOf(player))).toBeLessThanOrEqual(start + 0.001);
+      // 팽팽해질 때 잠깐 늘어났다가 3초 안에 원래 길이로 돌아온다.
+      const longest = i < 360 ? start + maxStretch : start;
+      expect(rope.distanceTo(centerOf(player))).toBeLessThanOrEqual(longest + 0.001);
       highest = Math.max(highest, energyOf(player));
     }
-    expect(rope.length).toBe(start);
+    expect(rope.length).toBeCloseTo(start, 9);
     expect(highest - initial).toBeLessThan(0.05);
   });
 
@@ -106,10 +109,11 @@ describe('한쪽 로프', () => {
     const before = { ...player.velocity };
     step(player, {});
     expect(player.ropes.left).toBeNull();
-    // 그 스텝의 중력만 더해진다.
+    // 그 스텝의 중력과 공기 저항만 더해진다.
+    const drag = (config.player.dragFall + config.player.dragForward) * speedOf(player) ** 2 * DT;
     expect(player.velocity.x).toBeCloseTo(before.x, 9);
-    expect(player.velocity.y).toBeCloseTo(before.y - config.player.gravity * DT, 9);
-    expect(player.velocity.z).toBeCloseTo(before.z, 9);
+    expect(Math.abs(player.velocity.y - (before.y - config.player.gravity * DT))).toBeLessThan(drag);
+    expect(Math.abs(player.velocity.z - before.z)).toBeLessThan(drag);
   });
 
   it('머리 위에 걸고 감으면 40m를 2초 남짓에 끌려 올라간다', () => {

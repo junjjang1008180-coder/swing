@@ -13,10 +13,34 @@ export interface RopeSettings {
   reelAccel: number;
 }
 
-/** 걸린 로프 하나. 늘어나지 않고, 느슨할 때는 힘이 없다. */
+/** 팽팽해지는 로프가 풀리며 버티는 힘과 풀리는 한도. brake가 0이면 풀리지 않는다. */
+export interface Give {
+  brake: number;
+  maxStretch: number;
+  /** 늘어난 로프가 돌아오는 빠르기(1/초) */
+  recoil: number;
+}
+const NO_GIVE: Give = { brake: 0, maxStretch: 1, recoil: 0 };
+
+/** 이보다 느리게 당겨지면(m/s) 풀리지 않고 바로 버틴다. */
+const GENTLE_CATCH = 2;
+
+/** 늘어난 로프가 되돌아오기 시작할 때의 가속(m/s²)과 가장 느린 속도(m/s) */
+const RECOIL_ACCEL = 15;
+const RECOIL_MIN = 0.3;
+
+/** 걸린 로프 하나. 느슨할 때는 힘이 없고, 팽팽해지는 순간에만 조금 풀리며 버틴다. */
 export class Rope {
   length: number;
   taut = false;
+  /** 지금 풀려 나가는 속도 */
+  slip = 0;
+  /** 풀리는 속도를 줄이는 힘 */
+  private slipBrake = 0;
+  /** 늘어나지 않았을 때의 길이 */
+  private rest: number;
+  /** 늘어난 로프가 되돌아오는 속도 */
+  private recoil = 0;
   private reelRate = 0;
   private lengthBeforeReel: number;
 
@@ -27,6 +51,7 @@ export class Rope {
   ) {
     this.length = Math.max(minLength, this.distanceTo(center));
     this.lengthBeforeReel = this.length;
+    this.rest = this.length;
   }
 
   distanceTo(center: Vec3): number {
@@ -45,6 +70,7 @@ export class Rope {
       this.lengthBeforeReel,
       Math.max(settings.minLength, this.lengthBeforeReel - this.reelRate * ratio * dt),
     );
+    this.rest = Math.min(this.rest, this.length);
   }
 
   /** 이번 스텝에 감은 것을 취소한다. */
@@ -55,6 +81,38 @@ export class Rope {
   /** 건물에 막혀 감지 못한 만큼은 되돌린다. 원래 길이보다 길어지지는 않는다. */
   giveBack(center: Vec3): void {
     this.length = Math.min(this.lengthBeforeReel, Math.max(this.length, this.distanceTo(center)));
+  }
+
+  /**
+   * 느슨하던 로프가 팽팽해지면 브레이크처럼 일정한 힘으로 버티며 풀린다. 몸이 한순간에 꺾이지 않는다.
+   * 다 버틴 뒤에는 천천히 원래 길이로 돌아온다. brake가 0이면 늘어나지도 돌아오지도 않는다.
+   */
+  payOut(center: Vec3, velocity: Vec3, { brake, maxStretch, recoil }: Give, dt: number): void {
+    const distance = this.distanceTo(center);
+    if (brake <= 0) this.slip = 0;
+    else if (!this.taut && distance > this.length) {
+      const pulling = dot(velocity, addScaled(center, this.anchor, -1)) / distance;
+      // 아직 늘어나 있으면 남은 만큼만 더 풀린다.
+      const room = maxStretch - (this.length - this.rest);
+      this.slip = pulling > GENTLE_CATCH && room > 0.01 ? pulling : 0;
+      this.slipBrake = Math.max(brake, this.slip ** 2 / (2 * room));
+    }
+    if (this.slip <= 0) {
+      if (brake > 0) this.shrinkBack(recoil, dt);
+      return;
+    }
+    this.recoil = 0;
+    this.slip = Math.max(0, this.slip - this.slipBrake * dt);
+    this.length += this.slip * dt;
+    this.lengthBeforeReel = this.length;
+  }
+
+  private shrinkBack(rate: number, dt: number): void {
+    const stretched = this.length - this.rest;
+    if (stretched <= 0) return;
+    this.recoil = Math.min(this.recoil + RECOIL_ACCEL * dt, Math.max(RECOIL_MIN, stretched * rate));
+    this.lengthBeforeReel = this.length;
+    this.length = Math.max(this.rest, this.length - this.recoil * dt);
   }
 
   /** 이번 스텝에 실제로 감긴 속도 */
@@ -121,6 +179,7 @@ export function solveRopes(
   ropes: readonly Rope[],
   dt: number,
   skin: number,
+  give: Give = NO_GIVE,
 ): { center: Vec3; velocity: Vec3 } {
   // 양쪽을 끝까지 감으면 두 길이를 모두 만족하는 위치가 없다. 그만큼은 감지 않는다.
   const [a, b] = ropes;
@@ -128,6 +187,9 @@ export function solveRopes(
     a.undoReel();
     b.undoReel();
   }
+
+  // 두 로프에 묶였을 때는 서로 버텨 주므로 풀리지 않는다.
+  for (const rope of ropes) rope.payOut(startCenter, startVelocity, ropes.length === 1 ? give : NO_GIVE, dt);
 
   let center = startCenter;
   for (let i = 0; i < ITERATIONS; i++) {
@@ -149,7 +211,7 @@ export function solveRopes(
       const distance = rope.distanceTo(center);
       if (!rope.taut || distance < 1e-6) continue;
       const outward = scale(addScaled(center, rope.anchor, -1), 1 / distance);
-      const excess = dot(velocity, outward) + rope.reeledSpeed(dt);
+      const excess = dot(velocity, outward) + rope.reeledSpeed(dt) - rope.slip;
       if (excess > 0) velocity = addScaled(velocity, outward, -excess);
     }
   }

@@ -28,6 +28,23 @@ export const config = {
     stopSpeed: 2,
     airAccel: 10,
     airSpeedCap: 0.9,
+    /** 공중에서 이동 키 쪽으로 도는 힘(m/s²). 빠를수록 크게 돈다. */
+    airTurn: 26,
+    /** 느리게 떠 있을 때 달리기 속도까지 미는 힘(m/s²) */
+    airPush: 14,
+    /** 옆 키만 누르고 같은 쪽으로 이보다 빨리 시선을 돌리면(도/초) 버니합 가속으로 본다. */
+    strafeYawRateDeg: 25,
+    /**
+     * 공기 저항. 속도의 제곱에 곱한다. 떨어질 때의 끝속도는 √(gravity / dragFall)이다.
+     * 앞으로 날 때는 dragFromSpeed를 넘은 만큼만 받아, 버니합으로 얻은 속도를 지킨다.
+     */
+    dragForward: 0.002,
+    dragFromSpeed: 20,
+    dragFall: 0.0055,
+    /** 이보다 세게 떨어지면(m/s) 발밑의 마찰로 수평 속도를 잃는다. 버니합으로 이으면 잃지 않는다. */
+    hardLanding: 14,
+    /** 넘친 충격 중 수평 속도에서 빠지는 비율 */
+    landingGrip: 0.25,
     /** 착지 전후 각각의 버니합 판정 시간 */
     bhopWindow: 0.1,
     maxWalkableSlopeDeg: 45,
@@ -73,6 +90,10 @@ export const config = {
     jumpUp: 8.5,
     /** 벽에서 떨어진 뒤에도 벽 점프를 받아 주는 시간 */
     coyoteTime: 0.12,
+    /** 벽을 찬 뒤 공중에서 방향을 틀지 않는 시간. 벽에서 멀어질 틈을 준다. */
+    noSteerTime: 0.4,
+    /** 누르는 쪽의 이 거리 안에 벽이나 가파른 경사면이 있으면 방향을 틀지 않는다. */
+    noSteerDistance: 3,
   },
   /** 1km 도시. 가운데 200m는 시험 구역이다. */
   city: {
@@ -132,6 +153,12 @@ export const config = {
     reelSpeed: 22,
     /** 감는 속도가 붙는 빠르기(m/s²). 갑자기 튀지 않게 한다. */
     reelAccel: 110,
+    /** 느슨하던 로프가 팽팽해질 때, 조금 풀리며 버티는 힘(m/s²). 작을수록 더 늘어난다. */
+    brake: 120,
+    /** 아무리 세게 당겨져도 이보다 더 풀리지 않는다(m). 모자라면 더 세게 버틴다. */
+    maxStretch: 1.5,
+    /** 늘어난 로프가 원래 길이로 돌아오는 빠르기(1/초). 클수록 튕겨 오른다. */
+    recoil: 3,
     /** 화면 중앙이 빗나갔을 때 손 쪽으로 더 찾는 각도 */
     assistDeg: 15,
     /** 조금 일찍 눌렀을 때 계속 걸 곳을 찾는 시간 */
@@ -157,7 +184,7 @@ export const config = {
   /**
    * 그래픽 품질. 보이는 거리와 물리는 모두 같아서 기록에 영향을 주지 않는다.
    * maxPixelRatio는 화면 점의 촘촘함, shadowMapSize는 그림자 그림의 크기(0이면 그림자 없음),
-   * nearDistance는 건물 모델과 벽면 눈금을 그리는 거리(m)다. 더 멀면 단순한 상자로 바꾼다.
+   * nearDistance는 건물 모델과 벽면 눈금을 그리는 거리(m)다. 더 멀면 창문 무늬를 넣은 상자로 바꾼다.
    */
   quality: {
     low: { maxPixelRatio: 1, shadowMapSize: 0, nearDistance: 90 },

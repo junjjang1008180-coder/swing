@@ -28,16 +28,13 @@ export function playChallenge(world: CollisionWorld, challenge: Challenge, route
   /** 턱에서 바깥으로 뛰어나가는 중인지. 지붕에 가렸던 탑이 보이면 로프를 건다. */
   let escaping = false;
   let falls = 0;
-  /** 같은 곳에서 실패한 횟수. 홀수 번째에는 달리면서 미리 로프를 건다. */
-  let misses = 0;
-  let lastRoof = 0;
+  /** 옥상마다 건너는 데 실패한 횟수. 홀수 번째에는 달리면서 미리 로프를 걸고, 두 번 넘게 실패하면 벽을 타고 솟을 때 일찍 놓는다. */
+  const missesAt = new Map<number, number>();
   const log: string[] = [];
   for (let i = 0; i < 240 / DT; i++) {
     const p = player.position;
     const landed = route.indexOf(player.ground as BoxShape);
     if (landed >= 0) {
-      if (landed !== lastRoof) misses = 0;
-      lastRoof = landed;
       from = route[landed]!;
       target = landed + 1;
     } else if (player.ground && !isRamp(player.ground) && !player.ground.road) {
@@ -77,6 +74,7 @@ export function playChallenge(world: CollisionWorld, challenge: Challenge, route
       if (player.grounded || (hit !== null && hit < far - 3)) yaw = toward(to.base, p).yaw;
       else escaping = false;
     }
+    const misses = missesAt.get(target) ?? 0;
     const swing = mast && (gapBetween(from, to) > 9 || topOf(to) - topOf(from) > 1.5);
     const ahead = vec3(p.x - Math.sin(yaw) * 0.6, p.y + 1, p.z - Math.cos(yaw) * 0.6);
     // 건너는 중에 떨어지기 시작했는데 아직 다음 옥상 위가 아니면 한 번 더 뛴다.
@@ -90,6 +88,9 @@ export function playChallenge(world: CollisionWorld, challenge: Challenge, route
     if (swing) {
       const over = clampOnto(p, to, 0.6);
       released ||= airTicks > 0 && p.y > topOf(to) + 0.3 && Math.hypot(over.x - p.x, over.z - p.z) < 0.01;
+      // 로프 없이도 지붕 위로 솟을 만큼 빠르면 놓고 날아 올라간다.
+      const peak = p.y + Math.max(0, player.velocity.y) ** 2 / (2 * config.player.gravity);
+      if (misses >= 2 && airTicks > 0 && peak > topOf(to) + 3) released = true;
       // 벽에 매달려 못 올라가면 놓고 다시 한다.
       if (airTicks > 5 / DT) released = true;
       const early = misses % 2 === 1 && !visiting && Math.hypot(p.x - edge.x, p.z - edge.z) < 8;
@@ -101,7 +102,7 @@ export function playChallenge(world: CollisionWorld, challenge: Challenge, route
     const q = player.position;
     if (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > 1) {
       falls++;
-      misses++;
+      missesAt.set(target, (missesAt.get(target) ?? 0) + 1);
       log.push(`${target} ${[p.x, p.y, p.z].map((v) => v.toFixed(0))}`);
     }
     if (mode.update({ position: q, yaw, running: player.grounded }, DT) === 'finished') break;
