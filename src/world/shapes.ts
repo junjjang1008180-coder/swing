@@ -1,3 +1,4 @@
+import type { Challenge } from './challenges';
 import type { District } from './districts';
 import { addScaled, cross, dot, length, scale, vec3, type Vec3 } from '../physics/vec3';
 
@@ -63,6 +64,9 @@ export interface Scene {
   routes?: readonly (readonly BoxShape[])[];
   shortcuts?: readonly Shortcut[];
   collectibles?: readonly Vec3[];
+  challenges?: readonly Challenge[];
+  /** 도전마다 밟을 수 있는 옥상의 순서. 길이 끊기지 않았는지 검사할 때 쓴다. */
+  challengeRoutes?: ReadonlyMap<string, readonly BoxShape[]>;
 }
 
 export interface Face {

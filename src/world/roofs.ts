@@ -14,12 +14,12 @@ export function gapBetween(a: BoxShape, b: BoxShape): number {
   );
 }
 
-/** 달려서 뛰어 건널 수 있는 옥상만 밟는 가장 짧은 길. 없으면 null. */
+/** 건널 수 있는 옥상만 밟아 옥상 수가 가장 적은 길. 없으면 null. */
 export function jumpRoute(
   roofs: readonly BoxShape[],
   start: BoxShape,
   isGoal: (roof: BoxShape) => boolean,
-  limit: { gap: number; rise: number },
+  canCross: (from: BoxShape, to: BoxShape) => boolean,
 ): BoxShape[] | null {
   const cameFrom = new Map<BoxShape, BoxShape | null>([[start, null]]);
   for (const roof of cameFrom.keys()) {
@@ -29,8 +29,7 @@ export function jumpRoute(
       return route;
     }
     for (const next of roofs) {
-      if (cameFrom.has(next)) continue;
-      if (gapBetween(roof, next) > limit.gap || topOf(next) - topOf(roof) > limit.rise) continue;
+      if (cameFrom.has(next) || !canCross(roof, next)) continue;
       cameFrom.set(next, roof);
     }
   }

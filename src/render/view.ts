@@ -1,16 +1,23 @@
 import * as THREE from 'three';
 import { config } from '../config';
+import type { ChallengeRun } from '../game/challengeRun';
 import type { Collection } from '../game/collection';
+import type { GhostSample } from '../game/ghost';
 import type { Hand } from '../physics/hookAim';
 import type { Rope } from '../physics/rope';
 import { addScaled, length, vec3, type Vec3 } from '../physics/vec3';
 import type { Chunk } from '../world/chunks';
 import type { Arrow, Scene, Zone } from '../world/shapes';
 import { useRadialFog } from './boxMaterial';
+import { ChallengeView } from './challengeView';
 import { Character } from './character';
 import { ChunkView } from './chunkView';
 import { CollectibleView } from './collectibleView';
 import { RopeView } from './ropeView';
+
+/** 고스트가 이보다 가까우면 시야를 가리므로 숨긴다(m). */
+const GHOST_HIDE_DISTANCE = 1.5;
+const NO_ROPES = { left: null, right: null };
 
 const SKY_COLOR = 0xb8c4d0;
 
@@ -25,6 +32,8 @@ export interface ViewFrame {
   grounded: boolean;
   wallNormal: Vec3 | null;
   ropes: Record<Hand, Rope | null>;
+  /** 최고 기록의 고스트 */
+  ghost?: (GhostSample & { velocity: Vec3 }) | null;
 }
 
 /** Three.js 장면, 카메라, 렌더러를 관리한다. */
@@ -40,6 +49,8 @@ export class View {
 
   private readonly chunks: readonly ChunkView[];
   private readonly collectibles?: CollectibleView;
+  private readonly challenges?: ChallengeView;
+  private readonly ghost?: Character;
   private roll = 0;
   private readonly character = new Character();
   private readonly hand = new THREE.Vector3();
@@ -48,7 +59,13 @@ export class View {
     right: new RopeView(1, 0x39d4ff),
   };
 
-  constructor(canvas: HTMLCanvasElement, scene: Scene, chunks: readonly Chunk[], collection?: Collection) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    scene: Scene,
+    chunks: readonly Chunk[],
+    collection?: Collection,
+    run?: ChallengeRun,
+  ) {
     const { floor, course, arrows = [] } = scene;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     useRadialFog();
@@ -75,6 +92,11 @@ export class View {
       this.collectibles = new CollectibleView(collection);
       this.scene.add(this.collectibles.object);
     }
+    if (run && scene.challenges) {
+      this.challenges = new ChallengeView(scene.challenges, run);
+      this.ghost = new Character(true);
+      this.scene.add(this.challenges.object, this.ghost.object);
+    }
     if (floor) {
       this.scene.add(
         floorLines(floor.width, floor.length, 2, 0x7a7a7a, 0.005),
@@ -99,6 +121,8 @@ export class View {
     this.camera.rotation.set(pitch, yaw, this.roll);
     for (const chunk of this.chunks) chunk.update(camera);
     this.collectibles?.update(camera, frameTime);
+    this.challenges?.update();
+    this.updateGhost(frame, frameTime);
 
     this.character.update(
       { feet, yaw, roll: this.roll, velocity, running: grounded || wallNormal !== null, ropes },
@@ -113,6 +137,20 @@ export class View {
       this.ropes[hand].update(this.camera, ropes[hand], from);
     }
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateGhost({ ghost, feet, camera }: ViewFrame, frameTime: number): void {
+    if (!this.ghost) return;
+    this.ghost.object.visible = false;
+    if (!ghost) return;
+    const { position, yaw, velocity, running } = ghost;
+    const middle = addScaled(position, vec3(0, 1, 0), 1);
+    const near = Math.min(
+      length(addScaled(position, feet, -1)),
+      length(addScaled(middle, camera, -1)),
+    );
+    this.ghost.object.visible = near > GHOST_HIDE_DISTANCE;
+    this.ghost.update({ feet: position, yaw, roll: 0, velocity, running, ropes: NO_ROPES }, frameTime);
   }
 
   /** 빨라질수록 시야각을 넓히고, 벽을 달릴 때 벽 반대쪽으로 기울인다. */

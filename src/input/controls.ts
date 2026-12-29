@@ -8,6 +8,7 @@ const GAME_KEYS = new Set([
   'KeyR',
   'KeyV',
   'KeyM',
+  'KeyX',
   'Space',
   'ShiftLeft',
   'ShiftRight',
@@ -63,7 +64,7 @@ export class Controls {
   }
 
   /** 새로 누른 키를 한 번만 알려준다. */
-  consumePress(code: 'Space' | 'KeyR' | 'KeyV' | 'KeyM'): boolean {
+  consumePress(code: 'Space' | 'KeyR' | 'KeyV' | 'KeyM' | 'KeyX'): boolean {
     return this.pressed.delete(code);
   }
 

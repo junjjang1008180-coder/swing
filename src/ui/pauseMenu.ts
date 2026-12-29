@@ -10,6 +10,7 @@ export class PauseMenu {
   constructor(
     private readonly root: HTMLElement,
     options: Options,
+    private readonly onChange: () => void,
     links: readonly { text: string; href: string }[],
   ) {
     root.replaceChildren(
@@ -50,6 +51,7 @@ export class PauseMenu {
     input.addEventListener('change', () => {
       options[key] = input.checked;
       input.blur();
+      this.onChange();
     });
     label.append(input, text);
     return label;

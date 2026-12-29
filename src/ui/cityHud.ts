@@ -24,7 +24,10 @@ export class CityHud {
     this.notice = NOTICE_TIME;
   }
 
-  update(district: District | null, hint: string | null, dt: number): void {
+  update(district: District | null, hint: string | null, dt: number, challenging: boolean): void {
+    // 도전 중에는 그 자리에 기록을 보여준다. 수집품 알림만 남긴다.
+    this.place.hidden = challenging;
+    this.note.hidden = challenging && this.notice <= 0;
     this.place.textContent = district?.name ?? '시험 구역';
     this.notice = Math.max(0, this.notice - dt);
     const { count, items } = this.collection;

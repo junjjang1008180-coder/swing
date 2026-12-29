@@ -1,8 +1,12 @@
 import { config } from '../config';
+import type { ChallengeMode } from '../game/challengeMode';
+import { medalFor } from '../game/challengeRun';
 import type { Collection } from '../game/collection';
 import type { Vec3 } from '../physics/vec3';
 import { TRIAL_HALF, type DistrictId } from '../world/districts';
 import { topOf } from '../world/roofs';
+import { medalColors } from './challengeHud';
+import { formatTime } from './courseHud';
 import { isRamp, type Scene } from '../world/shapes';
 
 const COLORS: Record<DistrictId, string> = {
@@ -28,6 +32,7 @@ export class CityMap {
     private readonly root: HTMLElement,
     private readonly scene: Scene,
     private readonly collection: Collection,
+    private readonly mode?: ChallengeMode,
   ) {
     this.size = Math.round(Math.min(innerWidth, innerHeight) * 0.86);
     const pixels = Math.min(devicePixelRatio, 2);
@@ -61,6 +66,8 @@ export class CityMap {
       g.fillRect(x - 4, y - 4, 8, 8);
     }
 
+    this.drawChallenges(g);
+
     const { x, y } = mapPoint(position, this.size);
     g.save();
     g.translate(x, y);
@@ -78,6 +85,32 @@ export class CityMap {
     g.stroke();
     g.restore();
     this.root.hidden = false;
+  }
+
+  /** 도전의 시작점, 이름, 최고 기록. 원의 색은 얻은 메달이다. */
+  private drawChallenges(g: CanvasRenderingContext2D): void {
+    if (!this.mode) return;
+    g.save();
+    g.textAlign = 'center';
+    g.shadowColor = '#000';
+    g.shadowBlur = 6;
+    g.font = '600 13px system-ui, sans-serif';
+    for (const challenge of this.mode.challenges) {
+      const best = this.mode.best(challenge);
+      const medal = best && medalFor(challenge.medals, best.time);
+      const { x, y } = mapPoint(challenge.points[0]!, this.size);
+      g.beginPath();
+      g.arc(x, y, 7, 0, Math.PI * 2);
+      g.fillStyle = medal ? medalColors[medal] : '#3dff8a';
+      g.fill();
+      g.fillStyle = '#fff';
+      // 가장자리의 글자가 지도 밖으로 나가지 않게 안쪽에 쓴다.
+      const textX = Math.min(this.size - 70, Math.max(70, x));
+      const below = y < this.size - 40;
+      g.fillText(challenge.name, textX, y + (below ? 22 : -26));
+      g.fillText(best ? formatTime(best.time) : '기록 없음', textX, y + (below ? 37 : -11));
+    }
+    g.restore();
   }
 
   /** 바뀌지 않는 건물과 길은 한 번만 그려 둔다. */

@@ -6,7 +6,21 @@ import { districtAt, type DistrictId } from '../world/districts';
 export class Collection {
   private readonly found = new Set<number>();
 
-  constructor(readonly items: readonly Vec3[]) {}
+  /** collected는 저장해 둔 수집품의 이름들이다. */
+  constructor(
+    readonly items: readonly Vec3[],
+    collected: readonly string[] = [],
+  ) {
+    items.forEach((_, i) => {
+      if (collected.includes(this.keyOf(i))) this.found.add(i);
+    });
+  }
+
+  /** 저장할 때 쓰는 이름. 순서가 바뀌어도 섞이지 않도록 위치로 정한다. */
+  keyOf(index: number): string {
+    const { x, y, z } = this.items[index]!;
+    return [x, y, z].map((value) => value.toFixed(1)).join(',');
+  }
 
   get count(): number {
     return this.found.size;

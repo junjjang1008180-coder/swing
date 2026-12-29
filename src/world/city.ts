@@ -1,8 +1,9 @@
 import { config } from '../config';
 import { vec3, type Vec3 } from '../physics/vec3';
 import { blocks, type Random } from './blocks';
+import { createChallenges } from './challenges';
 import { districtAt, districts, type DistrictId } from './districts';
-import { isRoof, jumpRoute, topOf } from './roofs';
+import { gapBetween, isRoof, jumpRoute, topOf } from './roofs';
 import { isRamp, type Arrow, type BoxShape, type Scene, type Shape } from './shapes';
 import { createShortcuts } from './shortcuts';
 import { trialZone } from './trialZone';
@@ -24,10 +25,8 @@ function guideRoutes(roofs: readonly BoxShape[], start: BoxShape): BoxShape[][] 
     const isGoal = (roof: BoxShape) => districtAt(roof.base)?.id === id;
     // 도심은 높아서 뛰어오를 수 없으므로 그 앞 옥상까지 간 뒤 로프로 오른다.
     const beside = (roof: BoxShape) => id !== 'office' || roof.base.x > -20;
-    const route = jumpRoute(roofs, start, (roof) => isGoal(roof) || (id === 'office' && beside(roof)), {
-      gap: 9,
-      rise: 1.5,
-    });
+    const route = jumpRoute(roofs, start, (roof) => isGoal(roof) || (id === 'office' && beside(roof)), (from, to) =>
+      gapBetween(from, to) <= 9 && topOf(to) - topOf(from) <= 1.5);
     if (!route) return [];
     const last = route.at(-1)!;
     if (isGoal(last)) return [route];
@@ -109,11 +108,14 @@ export function createCity(seed: number): Scene {
     .sort((a, b) => distance(a.base, vec3(start.x, 0, start.z)) - distance(b.base, vec3(start.x, 0, start.z)))[0]!;
   const shortcuts = createShortcuts(buildings);
   const routes = guideRoutes(roofs, startRoof);
+  const { challenges, routes: challengeRoutes } = createChallenges(roofs);
   return {
     spawn: vec3(startRoof.base.x, topOf(startRoof) + 0.05, startRoof.base.z),
     districts,
     routes,
     shortcuts,
+    challenges,
+    challengeRoutes,
     arrows: [...trialZone.arrows!, ...routes.flatMap(arrowsAlong)],
     collectibles: districts.flatMap(({ id }) => placeCollectibles(id, roofs, shortcuts, random)),
     shapes: [

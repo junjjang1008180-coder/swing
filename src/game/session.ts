@@ -37,10 +37,10 @@ export class Session {
     this.run?.update(this.player.position, dt);
   }
 
-  /** 도전 시작점으로 돌아간다. */
-  restart(): void {
-    this.player.teleport(this.scene.spawn);
-    this.safeSpot = this.scene.spawn;
+  /** 시작점으로 돌아간다. */
+  restart(start: Vec3 = this.scene.spawn): void {
+    this.player.teleport(start);
+    this.safeSpot = start;
     this.run?.reset();
   }
 
@@ -52,7 +52,8 @@ export class Session {
 
   private rememberSafeSpot(): void {
     const ground = this.player.ground;
-    if (!ground || isRamp(ground) || ground.road) return;
+    // 빌딩 중간의 턱에서 부활하면 위로 못 올라가고 갇히기 쉬우므로 옥상만 기억한다.
+    if (!ground || isRamp(ground) || ground.road || ground.look === 'podium') return;
     const { base, size } = ground;
     const { x, z } = this.player.position;
     this.safeSpot = vec3(

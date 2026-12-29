@@ -1,6 +1,9 @@
 import './style.css';
 import { config } from './config';
+import { ChallengeMode } from './game/challengeMode';
 import { Collection } from './game/collection';
+import { fingerprint, recordVersion } from './game/recordVersion';
+import { SaveStore } from './game/saveStore';
 import { Session } from './game/session';
 import { Tutorial, type TutorialState } from './game/tutorial';
 import { Controls } from './input/controls';
@@ -14,9 +17,10 @@ import { Player } from './physics/player';
 import { addScaled, horizontalSpeed, vec3, type Vec3 } from './physics/vec3';
 import { CameraRig } from './render/cameraRig';
 import { View } from './render/view';
+import { ChallengeHud, medalTimes } from './ui/challengeHud';
 import { CityHud } from './ui/cityHud';
 import { CityMap } from './ui/cityMap';
-import { CourseHud } from './ui/courseHud';
+import { CourseHud, formatTime } from './ui/courseHud';
 import { Crosshair } from './ui/crosshair';
 import { DebugStats } from './ui/debugStats';
 import { PauseMenu } from './ui/pauseMenu';
@@ -25,7 +29,11 @@ import { Tuning } from './ui/tuning';
 import { TuningPanel } from './ui/tuningPanel';
 import { splitIntoChunks } from './world/chunks';
 import { districtAt } from './world/districts';
+import type { Challenge } from './world/challenges';
 import { sceneFromUrl, sceneLinks } from './world/scenes';
+
+/** 시작점에 이만큼 다가가면 도전을 소개한다(m). */
+const INTRODUCE_DISTANCE = 30;
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -39,11 +47,26 @@ async function start(): Promise<void> {
   const chunks = splitIntoChunks(scene.shapes);
   const collision = await CollisionWorld.create([], config.player);
 
-  const collection = scene.collectibles && new Collection(scene.collectibles);
-  const view = new View(canvas, scene, chunks, collection);
+  const store = new SaveStore(() => localStorage);
+  Object.assign(config.options, store.options);
+  const saveOptions = () => store.setOptions(config.options);
+  const collection = scene.collectibles && new Collection(scene.collectibles, store.collected);
+
+  const cityVersion = fingerprint(scene.shapes.map((shape) => ({ ...shape, look: undefined })));
+  /** 도전마다 지금 물리 수치에서 쓰는 저장 이름. 수치를 바꾸면 비운다. */
+  const recordKeys = new Map<Challenge, string>();
+  const recordKey = (challenge: Challenge): string => {
+    const known = recordKeys.get(challenge);
+    if (known) return known;
+    const key = `${challenge.id}@${recordVersion(challenge, cityVersion, config)}`;
+    recordKeys.set(challenge, key);
+    return key;
+  };
+  const challenges = scene.challenges && new ChallengeMode(scene.challenges, store, recordKey);
+  const view = new View(canvas, scene, chunks, collection, challenges?.run);
   const stats = new DebugStats(element('stats'));
   const speedometer = new Speedometer(element('hud'), config.hud, config.options);
-  const menu = new PauseMenu(element('menu'), config.options, sceneLinks);
+  const menu = new PauseMenu(element('menu'), config.options, saveOptions, sceneLinks);
   const crosshair = new Crosshair(element('crosshair'));
   const controls = new Controls(window);
   const look = new Look(config.view.mouseSensitivity, config.view.maxPitchDeg);
@@ -52,11 +75,18 @@ async function start(): Promise<void> {
   const session = new Session(scene, player, new ChunkStreamer(collision, chunks));
   const courseHud = session.run && new CourseHud(element('course'));
   const cityHud = collection && new CityHud(element('course'), element('hint'), collection);
-  const map = collection && new CityMap(element('map'), scene, collection);
+  const challengeHud =
+    challenges && new ChallengeHud(element('course'), challenges, () => store.failed);
+  const map = collection && new CityMap(element('map'), scene, collection, challenges);
   const tutorial = new Tutorial();
   let mapOpened = false;
   // 수치를 바꾸면 이전 기록과 비교할 수 없으므로 최고 기록을 지운다.
-  new TuningPanel(element('tuning'), new Tuning(config), () => session.run?.clearBest());
+  new TuningPanel(element('tuning'), new Tuning(config), () => {
+    session.run?.clearBest();
+    // 도중에 수치를 바꾼 도전은 기록으로 치지 않는다.
+    recordKeys.clear();
+    challenges?.quit();
+  });
   const stepper = new FixedStepper(config.physics.hz, config.physics.maxFrameTime);
 
   let paused = true;
@@ -95,10 +125,19 @@ async function start(): Promise<void> {
 
   const advance = (frameTime: number) => {
     if (controls.consumePress('KeyR')) {
-      session.restart();
-      look.reset();
+      const active = challenges?.run.active;
+      if (active) {
+        const [first, second] = active.points as [Vec3, Vec3];
+        session.restart(addScaled(first, vec3(0, 1, 0), 0.05));
+        challenges.retry();
+        look.face(first, second);
+      } else {
+        session.restart();
+        look.reset();
+      }
       steppedYaw = look.yaw;
     }
+    if (controls.consumePress('KeyX')) challenges?.quit();
     // 한 프레임에 여러 번 계산할 때 시선 회전을 나눠 넣어, 화면 주사율에 따른 가속 차이를 줄인다.
     const fromYaw = steppedYaw;
     alpha = stepper.advance(frameTime, (dt, progress) => {
@@ -116,9 +155,35 @@ async function start(): Promise<void> {
         },
         dt,
       );
-      if (collection && collection.update(player.position) !== null) cityHud?.celebrate();
+      const event = challenges?.update(
+        {
+          position: player.position,
+          yaw: steppedYaw,
+          running: player.grounded || player.wallNormal !== null,
+        },
+        dt,
+      );
+      if (event === 'checkpoint') challengeHud?.passCheckpoint();
+      const found = collection?.update(player.position) ?? null;
+      if (collection && found !== null) {
+        store.addCollected(collection.keyOf(found));
+        cityHud?.celebrate();
+      }
       if (collection) hint = tutorial.update(tutorialState(), dt);
     });
+  };
+
+  /** 가까운 시작점의 도전을 소개한다. 도전 중에는 아무것도 띄우지 않는다. */
+  const message = (): string | null => {
+    if (!challenges) return hint;
+    if (challenges.run.active) return null;
+    const { x, y, z } = player.position;
+    const near = challenges.challenges.find(({ points: [start] }) => {
+      return start && Math.hypot(start.x - x, start.y - y, start.z - z) < INTRODUCE_DISTANCE;
+    });
+    if (!near) return hint;
+    const best = challenges.best(near);
+    return `기록 도전: ${near.name} · ${best ? `최고 ${formatTime(best.time)} · ` : ''}${medalTimes(near)}`;
   };
 
   const updateCrosshair = (eye: Vec3) => {
@@ -139,7 +204,10 @@ async function start(): Promise<void> {
     // 지도를 보는 동안에는 게임이 멈춘다.
     const stopped = paused || map?.isOpen === true;
     if (!stopped) advance(frameTime);
-    if (controls.consumePress('KeyV')) config.options.thirdPerson = !config.options.thirdPerson;
+    if (controls.consumePress('KeyV')) {
+      config.options.thirdPerson = !config.options.thirdPerson;
+      saveOptions();
+    }
 
     const { thirdPerson } = config.options;
     const { yaw, pitch } = look;
@@ -157,13 +225,16 @@ async function start(): Promise<void> {
         grounded: player.grounded,
         wallNormal: player.wallNormal,
         ropes: player.ropes,
+        ghost: challenges?.ghostPose((1 - alpha) / config.physics.hz),
       },
       stopped ? 0 : frameTime,
     );
     updateCrosshair(eye);
     speedometer.update(player.velocity, player.lastBhop, stopped ? 0 : frameTime);
     if (session.run) courseHud?.update(session.run);
-    cityHud?.update(districtAt(player.position), hint, stopped ? 0 : frameTime);
+    const shownTime = stopped ? 0 : frameTime;
+    challengeHud?.update(player.position, yaw, shownTime);
+    cityHud?.update(districtAt(player.position), message(), shownTime, challenges?.run.active != null);
     stats.update(frameTime, view.drawCalls);
     requestAnimationFrame(frame);
   };

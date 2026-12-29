@@ -81,6 +81,15 @@ export const config = {
     site: { base: 10, craneHeight: 28 },
     tower: { street: 22, alley: 18, lots: 2, base: 32, peak: 120, uneven: 7, mastHeight: 16, ledge: 3 },
   },
+  /** 기록 도전의 빛기둥 */
+  challenge: {
+    radius: 5,
+    /** 옥상 바닥보다 이만큼 아래부터 위까지 닿은 것으로 본다. */
+    below: 2,
+    above: 16,
+    /** 다시 도전할 때 시작점에서 이만큼 움직이면 시간이 간다. */
+    moveToStart: 0.3,
+  },
   /** 플레이어 주변 청크의 충돌체를 만들고 없애는 거리 */
   streaming: {
     /** 로프가 닿는 거리보다 이만큼 더 멀리서 미리 만든다. */

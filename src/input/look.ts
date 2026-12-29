@@ -1,3 +1,5 @@
+import type { Vec3 } from '../physics/vec3';
+
 /** 마우스 이동량을 시선 각도(라디안)로 바꾼다. yaw 0은 -Z 방향. */
 export class Look {
   yaw = 0;
@@ -13,6 +15,12 @@ export class Look {
 
   reset(): void {
     this.yaw = 0;
+    this.pitch = 0;
+  }
+
+  /** from에서 to 쪽을 수평으로 바라본다. */
+  face(from: Vec3, to: Vec3): void {
+    this.yaw = Math.atan2(from.x - to.x, from.z - to.z);
     this.pitch = 0;
   }
 

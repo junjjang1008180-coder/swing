@@ -29,7 +29,7 @@ const clamp = (v: number, center: number, size: number, inset: number) => {
   const reach = Math.max(0, size / 2 - inset);
   return Math.min(center + reach, Math.max(center - reach, v));
 };
-const clampOnto = (p: Vec3, { base, size }: BoxShape, inset: number): Vec3 =>
+export const clampOnto = (p: Vec3, { base, size }: BoxShape, inset: number): Vec3 =>
   vec3(clamp(p.x, base.x, size.x, inset), base.y + size.y, clamp(p.z, base.z, size.z, inset));
 export const toward = (from: Vec3, to: Vec3) => {
   const d = addScaled(to, from, -1);

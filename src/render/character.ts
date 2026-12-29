@@ -26,9 +26,18 @@ export class Character {
   private readonly target = new THREE.Vector3();
   private stride = 0;
 
-  constructor() {
-    const suit = new THREE.MeshStandardMaterial({ color: 0x2f3b52, roughness: 0.7 });
-    const accent = new THREE.MeshStandardMaterial({ color: 0xff7a2f, roughness: 0.6 });
+  constructor(ghost = false) {
+    const look = ghost ? { transparent: true, opacity: 0.4, depthWrite: false } : {};
+    const suit = new THREE.MeshStandardMaterial({
+      color: ghost ? 0x7fd8ff : 0x2f3b52,
+      roughness: 0.7,
+      ...look,
+    });
+    const accent = new THREE.MeshStandardMaterial({
+      color: ghost ? 0xc4f0ff : 0xff7a2f,
+      roughness: 0.6,
+      ...look,
+    });
 
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.36, 4, 12), accent);
     torso.position.y = 1.14;

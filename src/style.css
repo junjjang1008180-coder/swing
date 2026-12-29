@@ -79,6 +79,22 @@ body {
 
 #course .note {
   font-size: 15px;
+  white-space: pre;
+}
+
+#course [hidden] {
+  display: none;
+}
+
+#course .guide {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+#course .guide span {
+  display: inline-block;
+  margin: 0 5px;
 }
 
 #course .place {
