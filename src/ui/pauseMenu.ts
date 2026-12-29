@@ -1,0 +1,41 @@
+import type { config } from '../config';
+
+type Options = typeof config.options;
+
+/** 일시정지 문구와 설정. 바꾼 값은 options에 바로 반영된다. */
+export class PauseMenu {
+  private readonly message = document.createElement('div');
+
+  constructor(
+    private readonly root: HTMLElement,
+    options: Options,
+  ) {
+    root.replaceChildren(
+      this.message,
+      this.checkbox('자동 점프 (Space를 누르고 있으면 반복)', options, 'autoJump'),
+      this.checkbox('낙하를 포함한 전체 속도 표시', options, 'showTotalSpeed'),
+    );
+  }
+
+  show(text: string): void {
+    this.message.textContent = text;
+    this.root.hidden = false;
+  }
+
+  hide(): void {
+    this.root.hidden = true;
+  }
+
+  private checkbox(text: string, options: Options, key: keyof Options): HTMLElement {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = options[key];
+    input.addEventListener('change', () => {
+      options[key] = input.checked;
+      input.blur();
+    });
+    label.append(input, text);
+    return label;
+  }
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { config } from '../config';
 import type { Vec3 } from '../physics/vec3';
-import type { BoxShape } from '../world/shapes';
+import type { Scene } from '../world/shapes';
 
 /** Three.js 장면, 카메라, 렌더러를 관리한다. */
 export class View {
@@ -14,7 +14,7 @@ export class View {
     config.view.far,
   );
 
-  constructor(canvas: HTMLCanvasElement, boxes: readonly BoxShape[]) {
+  constructor(canvas: HTMLCanvasElement, { boxes, floor }: Scene) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.scene.background = new THREE.Color(0xb8c4d0);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667077, 1.8));
@@ -28,9 +28,10 @@ export class View {
       mesh.position.set(base.x, base.y + size.y / 2, base.z);
       this.scene.add(mesh);
     }
-    const grid = new THREE.GridHelper(200, 100, 0x555555, 0x777777);
-    grid.position.y = 0.01;
-    this.scene.add(grid);
+    this.scene.add(
+      floorLines(floor.width, floor.length, 2, 0x7a7a7a, 0.005),
+      floorLines(floor.width, floor.length, 10, 0xf0a040, 0.01),
+    );
 
     this.camera.rotation.order = 'YXZ';
     this.resize();
@@ -54,4 +55,24 @@ export class View {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
+}
+
+/** 속도와 거리를 가늠할 바닥 눈금 */
+function floorLines(
+  width: number,
+  length: number,
+  spacing: number,
+  color: number,
+  y: number,
+): THREE.LineSegments {
+  const points: number[] = [];
+  for (let z = -length / 2; z <= length / 2; z += spacing) {
+    points.push(-width / 2, y, z, width / 2, y, z);
+  }
+  for (let x = -width / 2; x <= width / 2; x += spacing) {
+    points.push(x, y, -length / 2, x, y, length / 2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color }));
 }

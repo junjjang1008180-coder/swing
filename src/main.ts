@@ -1,13 +1,16 @@
 import './style.css';
 import { config } from './config';
+import { Keyboard } from './input/keyboard';
 import { Look } from './input/look';
 import { setupPointerLock } from './input/pointerLock';
 import { CollisionWorld } from './physics/collisionWorld';
 import { FixedStepper } from './physics/fixedStepper';
-import { Simulation } from './physics/simulation';
+import { Player } from './physics/player';
 import { View } from './render/view';
 import { DebugStats } from './ui/debugStats';
-import { testScene, testSpawn } from './world/testScene';
+import { PauseMenu } from './ui/pauseMenu';
+import { Speedometer } from './ui/speedometer';
+import { practiceScene } from './world/practice';
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -17,38 +20,58 @@ function element<T extends HTMLElement>(id: string): T {
 
 async function start(): Promise<void> {
   const canvas = element<HTMLCanvasElement>('game');
-  const message = element('message');
+  const scene = practiceScene;
+  const collision = await CollisionWorld.create(scene.boxes, config.player);
 
-  // 0단계에서는 충돌체를 만들기만 한다. 이동과 함께 1단계에서 쓴다.
-  await CollisionWorld.create(testScene);
-
-  const view = new View(canvas, testScene);
+  const view = new View(canvas, scene);
   const stats = new DebugStats(element('stats'));
+  const speedometer = new Speedometer(element('hud'), config.hud, config.options);
+  const menu = new PauseMenu(element('menu'), config.options);
+  const keyboard = new Keyboard(window);
   const look = new Look(config.view.mouseSensitivity, config.view.maxPitchDeg);
-  const simulation = new Simulation(testSpawn);
+  const player = new Player(collision, config.player, config.options, scene.spawn);
   const stepper = new FixedStepper(config.physics.hz, config.physics.maxFrameTime);
 
   let paused = true;
   let alpha = 0;
-  message.textContent = '클릭해서 시작';
+  let steppedYaw = look.yaw;
+  menu.show('클릭해서 시작');
   setupPointerLock(canvas, {
     onMove: (dx, dy) => look.move(dx, dy),
     onChange: (locked) => {
       paused = !locked;
-      message.hidden = locked;
-      message.textContent = '일시정지 - 클릭해서 계속';
+      keyboard.setEnabled(locked);
+      if (locked) menu.hide();
+      else menu.show('일시정지 - 클릭해서 계속');
     },
-    onError: () => {
-      message.textContent = '포인터를 잠그지 못했습니다. 잠시 후 다시 클릭하세요';
-    },
+    onError: () => menu.show('포인터를 잠그지 못했습니다. 잠시 후 다시 클릭하세요'),
   });
+
+  const advance = (frameTime: number) => {
+    // 한 프레임에 여러 번 계산할 때 시선 회전을 나눠 넣어, 화면 주사율에 따른 가속 차이를 줄인다.
+    const fromYaw = steppedYaw;
+    alpha = stepper.advance(frameTime, (dt, progress) => {
+      steppedYaw = fromYaw + (look.yaw - fromYaw) * progress;
+      player.step(
+        {
+          forward: keyboard.forward,
+          right: keyboard.right,
+          yaw: steppedYaw,
+          jumpPressed: keyboard.consumeJump(),
+          jumpHeld: keyboard.jumpHeld,
+        },
+        dt,
+      );
+    });
+  };
 
   let last = performance.now();
   const frame = (now: number) => {
     const frameTime = (now - last) / 1000;
     last = now;
-    if (!paused) alpha = stepper.advance(frameTime, (dt) => simulation.step(dt));
-    view.render(simulation.interpolatedPosition(alpha), look.yaw, look.pitch);
+    if (!paused) advance(frameTime);
+    view.render(player.interpolatedPosition(alpha), look.yaw, look.pitch);
+    speedometer.update(player.velocity, player.lastBhop, paused ? 0 : frameTime);
     stats.update(frameTime, view.drawCalls);
     requestAnimationFrame(frame);
   };
@@ -57,5 +80,5 @@ async function start(): Promise<void> {
 
 start().catch((error: unknown) => {
   console.error(error);
-  element('message').textContent = '게임을 시작하지 못했습니다. 콘솔을 확인하세요';
+  element('menu').textContent = '게임을 시작하지 못했습니다. 콘솔을 확인하세요';
 });
