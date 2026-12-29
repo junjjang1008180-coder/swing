@@ -36,7 +36,7 @@ const lessons: readonly Lesson[] = [
   { id: 'run', text: 'WASD로 움직이고 마우스로 둘러보세요. 앞 발판 끝까지 달려 Space로 뛰어넘으세요', reach: jump },
   { id: 'double', text: '공중에서 Space를 한 번 더 누르면 더블점프입니다. 높은 발판에 올라가세요', reach: double },
   { id: 'land', text: '키를 놓아도 관성으로 미끄러집니다. 다음 긴 발판으로 내려가세요', reach: bhop },
-  { id: 'bhop', text: '버니합: 착지하는 순간 Space를 다시 눌러 속도를 이어 가세요', count: { of: 'bhops', times: 3 } },
+  { id: 'bhop', text: '버니합: 착지하는 순간 Space를 다시 눌러 점점 빨라지세요', count: { of: 'bhops', times: 3 } },
   { id: 'wall', text: '오른쪽 벽에 비스듬히 뛰어 W를 누르면 벽을 달립니다. 벽에서 Space로 차고 나가세요', reach: afterWall },
   {
     id: 'rope',

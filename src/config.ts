@@ -50,7 +50,10 @@ export const config = {
     /** 아무리 세게 떨어져도 한 번에 잃는 수평 속도의 한도(비율) */
     landingMaxLoss: 0.1,
     /** 착지 전후 각각의 버니합 판정 시간 */
-    bhopWindow: 0.1,
+    bhopWindow: 0.15,
+    /** 버니합에 성공할 때마다 더하는 수평 속도(m/s). hopMaxSpeed까지만 더한다. */
+    hopGain: 1.5,
+    hopMaxSpeed: 35,
     maxWalkableSlopeDeg: 45,
     maxSpeed: 60,
     /** 벽과 바닥에서 띄워 두는 간격. 면에 끼는 것을 막는다. */

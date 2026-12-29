@@ -18,6 +18,7 @@ export const tunables: readonly Tunable[] = [
   { label: '공중에서 도는 힘', section: 'player', key: 'airTurn', min: 0, max: 60, step: 1 },
   { label: '공중 목표 속도 상한', section: 'player', key: 'airSpeedCap', min: 0.1, max: 3, step: 0.05 },
   { label: '공중 가속 계수', section: 'player', key: 'airAccel', min: 1, max: 40, step: 0.5 },
+  { label: '버니합 한 번에 느는 속도', section: 'player', key: 'hopGain', min: 0, max: 5, step: 0.1 },
   { label: '버니합 판정 시간', section: 'player', key: 'bhopWindow', min: 0.02, max: 0.3, step: 0.01 },
 ];
 

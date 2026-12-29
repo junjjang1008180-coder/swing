@@ -96,7 +96,7 @@ describe('버니합', () => {
   }
   const airTicks = () => runUntilLanding(airborneAt15());
 
-  it('착지 직전에 누르면 착지하자마자 점프하고 속도가 유지된다', () => {
+  it('착지 직전에 누르면 착지하자마자 점프하고 속도가 붙는다', () => {
     const player = airborneAt15();
     run(player, airTicks() - WINDOW + 1);
     jump(player);
@@ -104,9 +104,9 @@ describe('버니합', () => {
     run(player, 1);
     expect(player.grounded).toBe(false);
     expect(player.velocity.y).toBeGreaterThan(8);
-    expect(speedOf(player)).toBeCloseTo(15, 3);
+    expect(speedOf(player)).toBeCloseTo(15 + config.player.hopGain, 3);
     expect(player.lastBhop?.count).toBe(1);
-    expect(player.lastBhop?.gain).toBeCloseTo(0, 3);
+    expect(player.lastBhop?.gain).toBeCloseTo(config.player.hopGain, 3);
   });
 
   it('너무 일찍 누르면 점프하지 않는다', () => {
@@ -118,16 +118,16 @@ describe('버니합', () => {
     expect(player.grounded).toBe(true);
   });
 
-  it('착지 후 0.1초 안에 점프하면 속도가 유지된다', () => {
+  it('착지 후 판정 시간 안에 점프하면 속도가 붙는다', () => {
     const player = airborneAt15();
     runUntilLanding(player);
     run(player, WINDOW);
     jump(player);
-    expect(speedOf(player)).toBeCloseTo(15, 3);
+    expect(speedOf(player)).toBeCloseTo(15 + config.player.hopGain, 3);
     expect(player.lastBhop?.count).toBe(1);
   });
 
-  it('0.1초를 넘기면 속도가 줄고 성공으로 치지 않는다', () => {
+  it('판정 시간을 넘기면 속도가 줄고 성공으로 치지 않는다', () => {
     const player = airborneAt15();
     runUntilLanding(player);
     run(player, WINDOW * 2);
@@ -191,12 +191,35 @@ describe('공중 가속', () => {
     expect(player.lastBhop!.gain).toBeGreaterThan(1.5);
   });
 
-  it('W만 누르면 연속 점프해도 달리기 속도를 넘지 않는다', () => {
+  it('W만 눌러도 버니합을 이을 때마다 빨라지고, 끝없이 빨라지지는 않는다', () => {
     const player = spawn(flat, vec3(0, 0, -RUN));
-    for (let i = 0; i < 1200; i++) {
-      player.step({ ...IDLE, forward: 1, jumpPressed: player.grounded }, DT);
+    const gains: number[] = [];
+    let before = RUN;
+    for (let i = 0; i < 9600; i++) {
+      const landing = player.grounded;
+      player.step({ ...IDLE, forward: 1, jumpPressed: landing }, DT);
+      // 첫 점프는 이어 뛴 것이 아니다.
+      if (landing && i > 0) {
+        gains.push(speedOf(player) - before);
+        before = speedOf(player);
+      }
     }
+    for (const gain of gains.slice(0, 5)) expect(gain).toBeGreaterThan(1);
+    expect(before).toBeGreaterThan(20);
+    expect(before).toBeLessThan(config.player.hopMaxSpeed + 0.1);
+  });
+
+  it('공중에 뜬 채 W만 누르면 달리기 속도를 넘지 않는다', () => {
+    const player = spawn(flat, vec3(0, 0, -RUN));
+    jump(player);
+    runUntilLanding(player, { forward: 1 });
     expect(speedOf(player)).toBeLessThan(RUN * 1.02);
+  });
+
+  it('제자리에서 이어 뛰면 저절로 움직이지 않는다', () => {
+    const player = spawn(flat);
+    for (let i = 0; i < 600; i++) player.step({ ...IDLE, jumpPressed: player.grounded }, DT);
+    expect(speedOf(player)).toBeLessThan(0.01);
   });
 });
 

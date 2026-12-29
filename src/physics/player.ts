@@ -438,13 +438,25 @@ export class Player {
   }
 
   private jump(windowTicks: number): void {
-    this.countBhop(this.ticksOnGround <= windowTicks);
+    const chained = this.ticksOnGround <= windowTicks;
+    if (chained && this.lastJumpSpeed !== null) this.velocity = this.hopFaster(this.velocity);
+    this.countBhop(chained);
     // 오르막에서 뛰면 올라가던 속도를 유지한 채 더한다.
     const rise = Math.max(0, this.velocity.y) + this.settings.jumpSpeed;
     this.velocity = vec3(this.velocity.x, rise, this.velocity.z);
     this.grounded = false;
     this.landingLoss = 0;
     this.ticksSinceJumpPress = Infinity;
+  }
+
+  /** 버니합에 성공하면 가던 방향으로 속도를 더한다. */
+  private hopFaster(velocity: Vec3): Vec3 {
+    const { hopGain, hopMaxSpeed } = this.settings;
+    const speed = horizontalSpeed(velocity);
+    // 제자리에서 뛸 때는 더하지 않는다.
+    if (speed < 1 || speed >= hopMaxSpeed) return velocity;
+    const faster = Math.min(speed + hopGain, hopMaxSpeed) / speed;
+    return vec3(velocity.x * faster, velocity.y, velocity.z * faster);
   }
 
   /** 점프할 때의 속도를 기억하고, 버니합으로 이어졌으면 지난 점프와 비교한다. */

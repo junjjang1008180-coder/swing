@@ -102,7 +102,7 @@ describe('무거운 착지', () => {
       before = horizontalSpeed(player.velocity);
       run(player, DT);
     }
-    run(player, 0.15, (i) => ({ forward: 1, jumpPressed: jump && i === 2 }));
+    run(player, config.player.bhopWindow + 0.05, (i) => ({ forward: 1, jumpPressed: jump && i === 2 }));
     return before - horizontalSpeed(player.velocity);
   };
 

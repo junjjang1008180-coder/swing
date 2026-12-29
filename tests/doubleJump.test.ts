@@ -76,7 +76,7 @@ describe('더블점프', () => {
     expect(player.velocity.y).toBeLessThan(0);
     run(player, 14);
     expect(player.lastBhop?.count).toBe(1);
-    expect(horizontalSpeed(player.velocity)).toBeCloseTo(15, 3);
+    expect(horizontalSpeed(player.velocity)).toBeCloseTo(15 + config.player.hopGain, 3);
   });
 
   it('뛸 때마다 알림이 한 번 온다', () => {
