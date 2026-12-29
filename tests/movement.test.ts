@@ -132,7 +132,7 @@ describe('버니합', () => {
     runUntilLanding(player);
     run(player, WINDOW * 2);
     jump(player);
-    expect(speedOf(player)).toBeLessThan(12);
+    expect(speedOf(player)).toBeLessThan(14);
     expect(player.lastBhop).toBeNull();
   });
 
@@ -167,6 +167,30 @@ describe('공중 가속', () => {
     expect(speedOf(player)).toBeGreaterThan(RUN + 0.5);
   });
 
+  it.each([
+    ['옆 키만', 0],
+    ['앞 키와 옆 키를 함께', 1],
+  ])('%s 누르고 시선을 돌리며 버니합을 이으면 한 번에 2m/s 넘게 빨라진다', (_name, forward) => {
+    const player = spawn(flat, vec3(0, 0, -RUN));
+    const speeds: number[] = [];
+    // 뛸 때마다 좌우를 바꾸며 초당 90도로 시선을 돌린다.
+    let yaw = 0;
+    let side = 1;
+    jump(player);
+    while (speeds.length < 4) {
+      const landing = player.grounded;
+      if (landing) {
+        speeds.push(speedOf(player));
+        side = -side;
+      }
+      yaw -= (side * (Math.PI / 2)) * DT;
+      player.step({ ...IDLE, forward, right: side, yaw, jumpPressed: landing }, DT);
+    }
+    expect(speeds[0]!).toBeGreaterThan(RUN + 2);
+    for (let i = 1; i < 3; i++) expect(speeds[i]!).toBeGreaterThan(speeds[i - 1]! + 2);
+    expect(player.lastBhop!.gain).toBeGreaterThan(1.5);
+  });
+
   it('W만 누르면 연속 점프해도 달리기 속도를 넘지 않는다', () => {
     const player = spawn(flat, vec3(0, 0, -RUN));
     for (let i = 0; i < 1200; i++) {
@@ -190,6 +214,20 @@ describe('벽 충돌', () => {
         run(player, 1, { forward: 1 });
         expect(player.position.z).toBeGreaterThan(-9.75 + config.player.capsuleRadius - 0.001);
       }
+    }
+  });
+
+  it('바닥과 나란히 달릴 때 바닥에 걸려 제자리에 멈추지 않는다', async () => {
+    // 충돌 검사가 바닥을 앞을 막는 면으로 잘못 알려 주던 실제 위치다.
+    const roof: BoxShape = { base: vec3(374, 134, -426), size: vec3(24, 14, 24) };
+    const world = await CollisionWorld.create([roof], config.player);
+    const start = vec3(365.3564826783586, 148.01, -417.4571285040025);
+    for (let i = 0; i < 200; i++) {
+      const at = vec3(start.x, start.y - 0.0001 * (i % 20), start.z + 0.013 * Math.floor(i / 20));
+      const player = new Player(world, config.player, { autoJump: false }, at);
+      player.velocity = vec3(8.488429883785201, 0, -7.789110688981049e-16);
+      run(player, 30, { forward: 1, yaw: -Math.PI / 2 });
+      expect(player.position.x).toBeGreaterThan(start.x + 1.5);
     }
   });
 

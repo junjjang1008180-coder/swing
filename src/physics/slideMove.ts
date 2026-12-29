@@ -58,6 +58,12 @@ export function slideMove(
       break;
     }
 
+    // 나란히 움직이는데도 면에 막혔다고 나오는 계산 오차는, 면에서 조금 떼고 다시 살핀다.
+    if (hit.onFace && dot(direction, hit.normal) > -1e-6) {
+      center = addScaled(center, hit.normal, skin / 4);
+      continue;
+    }
+
     // 면에서 수직으로 skin만큼 떨어진 곳에서 멈춘다.
     const facing = Math.max(-dot(direction, hit.normal), 1e-3);
     const travel = Math.min(distance, Math.max(0, hit.fraction * reach - skin / facing));

@@ -35,6 +35,11 @@ export class WallRun {
     this.ticksSinceTouch = Infinity;
   }
 
+  /** 마지막으로 닿은 벽의 바깥쪽 법선 */
+  get touchedNormal(): Vec3 | null {
+    return this.touched?.normal ?? null;
+  }
+
   canJump(dt: number): boolean {
     return this.touched !== null && this.ticksSinceTouch * dt <= this.settings.coyoteTime;
   }
@@ -88,7 +93,12 @@ export class WallRun {
     }
     this.running = wall;
     if (!starting) return velocity;
-    return vec3(velocity.x, Math.max(velocity.y, this.settings.entryRise), velocity.z);
+    // 떨어지던 속도를 버리지 않고 벽을 따라 앞으로 돌린다.
+    const along = projectOnPlane(vec3(velocity.x, 0, velocity.z), wall.normal);
+    const falling = Math.min(0, velocity.y);
+    const gained = (Math.hypot(horizontalSpeed(along), falling) - horizontalSpeed(along)) * this.settings.keep;
+    const { x, z } = addScaled(velocity, normalize(along), gained);
+    return vec3(x, Math.max(velocity.y, this.settings.entryRise), z);
   }
 
   private wantsToRun(velocity: Vec3, wall: Wall, wishDir: Vec3 | null): boolean {

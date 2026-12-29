@@ -256,6 +256,7 @@ body {
 
 #hud .speed {
   font-size: 72px;
+  font-variant-numeric: tabular-nums;
   font-weight: 800;
   line-height: 1;
   text-align: center;

@@ -9,6 +9,7 @@ import {
   wishDirection,
 } from './acceleration';
 import type { CapsuleCollider, SweepHit } from './collisionWorld';
+import { deflect, hardestWall, roundCorner } from './impact';
 import { findHook, type Hand, type SurfaceRaycaster } from './hookAim';
 import { reelRopes, Rope, solveRopes } from './rope';
 import { slideMove } from './slideMove';
@@ -106,6 +107,10 @@ export class Player {
   private landingLoss = 0;
   /** 이번 스텝에서 부딪히기 전의 속도 */
   private arrival: Vec3 = vec3(0, 0, 0);
+  private ticksSinceWallHit = Infinity;
+  /** 모서리를 넘으며 순간적으로 옮겨진 거리. 화면은 이만큼 뒤에서 부드럽게 따라온다. */
+  private lag: Vec3 = vec3(0, 0, 0);
+  private previousLag: Vec3 = vec3(0, 0, 0);
   private readonly ticksHooking: Record<Hand, number> = { left: 0, right: 0 };
 
   constructor(
@@ -125,7 +130,11 @@ export class Player {
   }
 
   interpolatedPosition(alpha: number): Vec3 {
-    return lerpVec3(this.previous, this.current, alpha);
+    return addScaled(
+      lerpVec3(this.previous, this.current, alpha),
+      lerpVec3(this.previousLag, this.lag, alpha),
+      -1,
+    );
   }
 
   step(input: PlayerInput, dt: number): void {
@@ -134,6 +143,8 @@ export class Player {
     const wishDir = wishDirection(input.forward, input.right, input.yaw);
 
     this.previous = this.current;
+    this.previousLag = this.lag;
+    this.lag = scale(this.lag, Math.exp(-config.impact.cornerSmoothing * dt));
     this.updateHooks(input, dt);
     this.trackYaw(input.yaw, dt);
     this.ticksSinceWallJump++;
@@ -156,10 +167,12 @@ export class Player {
       if (this.ticksSinceJumpPress <= windowTicks) this.jumpInAir(dt);
       if (this.wallRun.running) {
         this.velocity = this.wallRun.accelerate(this.velocity, s.runSpeed, s.groundAccel, dt);
-      } else if (wishDir) {
+      } else if (wishDir && !this.isPressingRamp(wishDir)) {
+        // 앞 키를 함께 누르고 있어도, 시선을 돌리는 동안에는 옆 키만 누른 것처럼 버니합 가속을 준다.
+        const strafing = this.isStrafing(input) && wishDirection(0, input.right, input.yaw);
         this.velocity = airAccelerate(
           this.velocity,
-          wishDir,
+          strafing || wishDir,
           s.runSpeed,
           s.airSpeedCap,
           s.airAccel,
@@ -182,7 +195,7 @@ export class Player {
       if (!this.surfing && !this.wallRun.running && !this.activeRopes().some((rope) => rope.taut)) {
         this.velocity = applyDrag(
           this.velocity,
-          { forward: s.dragForward, from: s.dragFromSpeed, fall: s.dragFall },
+          { forward: this.isAgainstWall() ? 0 : s.dragForward, from: s.dragFromSpeed, fall: s.dragFall },
           dt,
         );
       }
@@ -212,7 +225,8 @@ export class Player {
       this.keepEnergy(energy, addScaled(moved.center, UP, -halfHeight), steady);
     }
 
-    const center = this.findGround(moved.center, moved.contacts, taut);
+    const rounded = this.hitObstacles(moved.center, moved.contacts, dt);
+    const center = this.findGround(rounded ?? moved.center, rounded ? [] : moved.contacts, taut);
     this.current = addScaled(center, UP, -halfHeight);
     this.velocity = this.wallRun.update(
       this.velocity,
@@ -241,6 +255,12 @@ export class Player {
     this.limitSpeed();
   }
 
+  /** 벽에 붙어 미끄러지는 중인지 */
+  private isAgainstWall(): boolean {
+    const center = addScaled(this.current, UP, this.settings.capsuleHeight / 2);
+    return this.probe(center, this.wallRun.touchedNormal, config.wall.stickDistance).length > 0;
+  }
+
   /** 서핑 경사나 벽면 경사를 타고 있는지 */
   get surfing(): boolean {
     return this.surfAssist.riding !== null;
@@ -262,6 +282,9 @@ export class Player {
     this.lastRamp = null;
     this.ticksSinceWallJump = Infinity;
     this.dropping = true;
+    this.ticksSinceWallHit = Infinity;
+    this.lag = vec3(0, 0, 0);
+    this.previousLag = this.lag;
     this.wallRun.reset();
     this.surfAssist.reset();
     this.wallNormal = null;
@@ -269,6 +292,32 @@ export class Player {
       this.ropes[hand] = null;
       this.ticksHooking[hand] = Infinity;
     }
+  }
+
+  /**
+   * 벽이나 모서리에 부딪혔을 때 속도가 한 번에 사라지지 않게 한다.
+   * 모서리는 둥글게 넘어가 새 위치를 돌려주고, 벽에서는 속도의 일부를 벽을 따라 돌린다.
+   */
+  private hitObstacles(center: Vec3, contacts: readonly SweepHit[], dt: number): Vec3 | null {
+    const s = config.impact;
+    this.ticksSinceWallHit++;
+    if (contacts.length === 0) return null;
+    const { arrival } = this;
+    const rounded = roundCorner(this.collider, center, arrival, contacts, this.settings, s);
+    if (rounded) {
+      this.velocity = vec3(arrival.x * s.cornerKeep, Math.max(0, arrival.y), arrival.z * s.cornerKeep);
+      this.lag = addScaled(this.lag, addScaled(rounded, center, -1), 1);
+      // 이전 위치도 함께 옮겨, 화면에서는 뒤처진 거리만 줄어들게 한다.
+      this.previous = addScaled(this.previous, addScaled(rounded, center, -1), 1);
+      this.previousLag = this.lag;
+      return rounded;
+    }
+    const wall = this.grounded ? null : hardestWall(arrival, contacts);
+    if (wall && wall.into >= s.wallMinSpeed) {
+      if (this.ticksSinceWallHit * dt >= s.cooldown) this.velocity = deflect(this.velocity, arrival, wall, s);
+      this.ticksSinceWallHit = 0;
+    }
+    return null;
   }
 
   private canSteer(input: PlayerInput, wishDir: Vec3, dt: number): boolean {
@@ -283,10 +332,16 @@ export class Player {
     this.yawRate += (rate - this.yawRate) * (1 - Math.exp(-dt / YAW_SMOOTHING));
   }
 
-  /** 옆 키만 누른 채 같은 쪽으로 시선을 돌리는 중인지. 이때는 버니합 가속에 끼어들지 않는다. */
+  /** 타고 있는 경사면 쪽으로 누르고 있는지. 면을 타고 올라가 꼭대기를 넘지 않게, 이때는 경사 도움만 받는다. */
+  private isPressingRamp(wishDir: Vec3): boolean {
+    const { riding } = this.surfAssist;
+    return riding !== null && dot(wishDir, riding) < 0;
+  }
+
+  /** 옆 키를 누른 채 같은 쪽으로 시선을 돌리는 중인지. 이때는 버니합 가속에 끼어들지 않는다. */
   private isStrafing({ forward, right }: PlayerInput): boolean {
     const least = (this.settings.strafeYawRateDeg * Math.PI) / 180;
-    return forward === 0 && right !== 0 && -Math.sign(right) * this.yawRate > least;
+    return forward >= 0 && right !== 0 && -Math.sign(right) * this.yawRate > least;
   }
 
   /**
@@ -359,17 +414,27 @@ export class Player {
       this.velocity = addScaled(this.velocity, pull, dt);
     }
     if (!slippery && this.ticksOnGround >= windowTicks) {
-      const fast = wishDir !== null && length(this.velocity) > s.runSpeed;
-      this.velocity = applyFriction(this.velocity, fast ? s.fastFriction : s.friction, s.stopSpeed, dt);
+      this.velocity = applyFriction(this.velocity, this.frictionFor(wishDir), s.stopSpeed, dt);
     }
     if (this.landingLoss > 0 && this.ticksOnGround >= windowTicks) {
       const speed = length(this.velocity);
-      if (speed > 0) this.velocity = scale(this.velocity, Math.max(0, 1 - this.landingLoss / speed));
+      if (speed > 0) {
+        const lost = Math.min(s.landingMaxLoss, this.landingLoss / speed);
+        this.velocity = scale(this.velocity, 1 - lost);
+      }
       this.landingLoss = 0;
     }
     if (along) {
       this.velocity = groundAccelerate(this.velocity, along, s.runSpeed, s.groundAccel, dt);
     }
+  }
+
+  /** 달리기보다 빠르면 미끄러지며 천천히 줄고, 뒤로 누르면 제대로 멈춘다. */
+  private frictionFor(wishDir: Vec3 | null): number {
+    const s = this.settings;
+    if (length(this.velocity) <= s.runSpeed) return s.friction;
+    if (!wishDir) return s.coastFriction;
+    return dot(wishDir, this.velocity) < 0 ? s.friction : s.fastFriction;
   }
 
   private jump(windowTicks: number): void {

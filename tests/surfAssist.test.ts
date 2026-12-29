@@ -36,7 +36,23 @@ it('경사 쪽 키를 함께 눌러도 꼭대기를 넘어가지 않는다', asy
   expect((await ride({ forward: 1, right: -1 })).distance).toBeGreaterThanOrEqual(LENGTH);
 });
 
-it('바깥쪽 키를 누르거나 키를 놓으면 미끄러져 내려온다', async () => {
+it('바깥쪽 키를 누르면 미끄러져 내려온다', async () => {
   expect((await ride({ right: 1 })).distance).toBeLessThan(LENGTH * 0.6);
-  expect((await ride({})).distance).toBeLessThan(LENGTH * 0.6);
+});
+
+it.each([
+  ['앞 키를 누르고', { forward: 1 }],
+  ['키를 놓고', {}],
+] as const)('%s 면에 붙으면 3초 동안 거의 내려가지 않는다', async (_name, input) => {
+  const ramp = surfRamp({ at: vec3(0, 20, 0) }, { length: 400, width: 12, fall: 0 });
+  const world = await CollisionWorld.create(ramp, config.player);
+  const player = new Player(world, config.player, { autoJump: false }, vec3(3, 26, -2));
+  player.velocity = vec3(0, 0, -20);
+  while (!player.surfing) player.step({ ...NO_INPUT, ...input }, DT);
+  for (let i = 0; i < 60; i++) player.step({ ...NO_INPUT, ...input }, DT);
+  const { y } = player.position;
+  for (let i = 0; i < 360; i++) player.step({ ...NO_INPUT, ...input }, DT);
+  expect(player.surfing).toBe(true);
+  expect(y - player.position.y).toBeLessThan(0.5);
+  expect(-player.velocity.z).toBeGreaterThan(19);
 });

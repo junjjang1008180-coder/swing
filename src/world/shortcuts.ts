@@ -82,7 +82,7 @@ function build({ kind, along, street, from, direction, fall = 0 }: Plan, roofs: 
     return {
       kind,
       entrance: place(1, top + 0.05),
-      exit: place(launchAt + 38, exitTop),
+      exit: place(launchAt + 44, exitTop),
       shapes: [
         deck(0, 6, width, top),
         deck(6, launchAt + 12, width, bottom),
@@ -91,7 +91,7 @@ function build({ kind, along, street, from, direction, fall = 0 }: Plan, roofs: 
           { length: run, width },
         ),
         ...launchRamp({ at: place(launchAt, bottom), yaw }, { length: 12, width, angleDeg: 30 }),
-        deck(launchAt + 24, launchAt + 40, width, exitTop),
+        deck(launchAt + 24, launchAt + 56, width, exitTop),
       ],
     };
   }

@@ -56,7 +56,7 @@ describe('건물 종류', () => {
   it('도로와 벽 경사면을 뺀 도시의 충돌 모양이 뜻하지 않게 바뀌지 않는다', () => {
     const added = new Set<unknown>(city.wallRails!.flatMap(({ shapes }) => shapes));
     const buildings = city.shapes.filter((s) => !added.has(s) && (isRamp(s) || !s.road));
-    expect(fingerprint(buildings.map((shape) => ({ ...shape, look: undefined })))).toBe('1clsiue');
+    expect(fingerprint(buildings.map((shape) => ({ ...shape, look: undefined })))).toBe('1olij2i');
   });
 
   it('docs/MODELS.md의 표가 코드와 같다', () => {

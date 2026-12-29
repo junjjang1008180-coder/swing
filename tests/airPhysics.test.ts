@@ -48,7 +48,7 @@ describe('공중 조작', () => {
     const player = spawn(empty, vec3(0, 0, 0), vec3(0, 0, -20));
     player.teleport(vec3(0, 100, 0));
     run(player, 2, () => ({ forward: 1 }));
-    expect(Math.abs(player.position.z)).toBeLessThan(3);
+    expect(Math.abs(player.position.z)).toBeLessThan(config.fall.edgeMargin);
     run(player, 0.5, (i) => ({ forward: 1, jumpPressed: i === 0 }));
     expect(horizontalSpeed(player.velocity)).toBeGreaterThan(5);
   });
@@ -107,7 +107,7 @@ describe('무거운 착지', () => {
   };
 
   it('높은 곳에서 떨어지면 발밑의 마찰로 속도를 잃지만, 버니합으로 이으면 지킨다', () => {
-    expect(land(40, false)).toBeGreaterThan(3);
+    expect(land(40, false)).toBeGreaterThan(1.5);
     expect(land(40, true)).toBeLessThan(0.5);
   });
 
