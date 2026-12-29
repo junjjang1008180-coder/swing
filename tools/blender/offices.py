@@ -11,11 +11,7 @@ import numpy as np
 import kit
 from kit import SIZE, WALL, Builder, export, glass, make_material, mix, noise, rect, rgb  # noqa: F401
 
-SIDE = 29.5
-HALF = SIDE / 2
-CORNER = 0.95
 BAY = 2.3
-BAYS = 12
 FLOOR = 3.3
 REPEAT = 4
 BORDER = 0.4
@@ -72,18 +68,18 @@ def ribbon_facade():
     return np.where(window[..., None], inside, stone)
 
 
-def glass_facade():
-    """층 사이에 짙은 띠가 있는 푸른 유리벽"""
+def glass_facade(shade=(rgb(38, 74, 98), rgb(104, 152, 176)), band_color=rgb(44, 62, 80), frame_color=rgb(150, 160, 168), lit_share=0.13):
+    """층 사이에 짙은 띠가 있는 유리벽. shade는 유리의 아래쪽과 위쪽 색"""
     bay, floor, x, y = cells()
     height = (y - 0.6) / (FLOOR - 0.6)
-    inside = rooms(bay, floor, x, height, (rgb(38, 74, 98), rgb(104, 152, 176)), 0.13, rgb(255, 248, 224))
+    inside = rooms(bay, floor, x, height, shade, lit_share, rgb(255, 248, 224))
     # 비스듬히 비친 하늘빛
     sheen = np.clip(1 - np.abs(((x + y * 0.6) % 2.3) - 1.0) / 0.35, 0, 1) * 0.12
     inside = mix(inside, rgb(214, 206, 214), sheen)
-    band = rgb(44, 62, 80) * (0.9 + 0.2 * noise(SIZE, SIZE, 16, 3))[..., None]
+    band = band_color * (0.9 + 0.2 * noise(SIZE, SIZE, 16, 3))[..., None]
     wall = np.where((y < 0.6)[..., None], band, inside)
     frame = (np.minimum(x, BAY - x) < 0.04) | (np.abs(x - BAY / 2) < 0.022) | (np.abs(y - 0.6) < 0.035) | (y < 0.035)
-    return np.where(frame[..., None], rgb(150, 160, 168), wall)
+    return np.where(frame[..., None], frame_color, wall)
 
 
 def lobby(entrance):
@@ -160,16 +156,35 @@ class Style:
     roof_worn: np.ndarray
     decorate: Callable
     roughness: float
+    width: float = 29.5
+    # 모서리 기둥 사이를 나누는 자리. 칸 수로 적는다.
+    groups: tuple = (0, 3, 6, 9, 12)
+    floor: float = FLOOR
+    # 유리 대신 환기창을 두는 층. 높은 건물을 몇 덩어리로 나눠 보이게 한다.
+    louvers: tuple = ()
 
     @property
     def eaves(self):
         """맨 위층의 천장. 그 위는 옥상까지 이어지는 띠다."""
-        return self.lobby + self.floors * FLOOR
+        return self.lobby + self.floors * self.floor
+
+    @property
+    def left(self):
+        """왼쪽 모서리 기둥의 폭"""
+        return (self.width - self.groups[-1] * BAY) / 2
+
+    @property
+    def right(self):
+        return self.width - self.left
+
+    @property
+    def lines(self):
+        return [self.left + bays * BAY for bays in self.groups]
 
 
-def place(side, u, depth, z):
+def place(width, side, u, depth, z):
     """side 면을 밖에서 볼 때 왼쪽에서 u만큼, 안쪽으로 depth만큼 들어간 자리"""
-    along, inward = u - HALF, HALF - depth
+    along, inward = u - width / 2, width / 2 - depth
     return [(along, -inward, z), (inward, along, z), (-along, inward, z), (-inward, -along, z)][side]
 
 
@@ -179,13 +194,16 @@ class Wall:
     def __init__(self, body, side, style):
         self.body, self.side, self.style = body, side, style
 
+    def at(self, u, depth, z):
+        return place(self.style.width, self.side, u, depth, z)
+
     def quad(self, u0, u1, z0, z1, depth=0.0):
-        return [place(self.side, *p) for p in ((u0, depth, z0), (u1, depth, z0), (u1, depth, z1), (u0, depth, z1))]
+        return [self.at(*p) for p in ((u0, depth, z0), (u1, depth, z0), (u1, depth, z1), (u0, depth, z1))]
 
     def facade(self, u0, u1, z0, z1, depth=0.0):
         """외벽 무늬를 자리에 맞춰 붙인다. 면마다 반 칸씩 어긋나게 해 똑같아 보이지 않게 한다."""
         shift = self.side / REPEAT
-        uv = lambda u, z: ((u - CORNER) / (BAY * REPEAT) + shift, (z - self.style.lobby) / (FLOOR * REPEAT) + shift)
+        uv = lambda u, z: ((u - self.style.left) / (BAY * REPEAT) + shift, (z - self.style.lobby) / (self.style.floor * REPEAT) + shift)
         self.body.face(self.quad(u0, u1, z0, z1, depth), [uv(u0, z0), uv(u1, z0), uv(u1, z1), uv(u0, z1)], WALL)
 
     def patch(self, name, u0, u1, z0, z1, depth=0.0):
@@ -197,7 +215,7 @@ class Wall:
 
     def reveal(self, u0, u1, z0, z1, depth):
         """안으로 들어간 자리의 네 옆면"""
-        at = lambda u, d, z: place(self.side, u, d, z)
+        at = self.at
         # 땅에 닿는 바닥은 도로와 겹쳐 깜빡이므로 만들지 않는다.
         if z0 > 0:
             self.body.patch([at(u0, 0, z0), at(u1, 0, z0), at(u1, depth, z0), at(u0, depth, z0)], "trim")
@@ -207,44 +225,42 @@ class Wall:
 
     def fin(self, u, width, z0, z1, depth):
         """유리 앞으로 나온 세로 창틀. 앞면이 충돌 면과 같다."""
-        at = lambda x, d, z: place(self.side, x, d, z)
+        at = self.at
         a, b = u - width / 2, u + width / 2
         self.patch("trim", a, b, z0, z1)
         self.body.patch([at(a, depth, z0), at(a, 0, z0), at(a, 0, z1), at(a, depth, z1)], "trim")
         self.body.patch([at(b, 0, z0), at(b, depth, z0), at(b, depth, z1), at(b, 0, z1)], "trim")
 
 
-LEFT, RIGHT = CORNER, SIDE - CORNER
 LOW_WINDOW = (1.1, 2.9)
 
 
 def ribbon_floors(wall, style):
     depth = 0.25
+    left, right = style.left, style.right
     for i in range(style.floors):
-        z = style.lobby + i * FLOOR
+        z = style.lobby + i * style.floor
         a, b = z + LOW_WINDOW[0], z + LOW_WINDOW[1]
-        wall.facade(LEFT, RIGHT, z, a)
-        wall.facade(LEFT, RIGHT, a, b, depth)
-        wall.reveal(LEFT, RIGHT, a, b, depth)
-        wall.facade(LEFT, RIGHT, b, z + FLOOR)
+        wall.facade(left, right, z, a)
+        wall.facade(left, right, a, b, depth)
+        wall.reveal(left, right, a, b, depth)
+        wall.facade(left, right, b, z + style.floor)
 
 
 def glass_floors(wall, style):
     depth = 0.2
-    wall.facade(LEFT, RIGHT, style.lobby, style.eaves, depth)
-    wall.reveal(LEFT, RIGHT, style.lobby, style.eaves, depth)
-    for i in range(1, BAYS):
-        wall.fin(LEFT + i * BAY, 0.12, style.lobby, style.eaves, depth)
+    wall.facade(style.left, style.right, style.lobby, style.eaves, depth)
+    wall.reveal(style.left, style.right, style.lobby, style.eaves, depth)
+    for i in range(1, style.groups[-1]):
+        wall.fin(style.left + i * BAY, 0.12, style.lobby, style.eaves, depth)
 
 
 def build_walls(body, style):
-    group = BAY * 3
     for side in range(4):
         wall = Wall(body, side, style)
         # 1층: 기둥 사이로 조금 들어간 유리 로비
         glass_top = style.lobby - 0.7
-        for i in range(4):
-            u0, u1 = LEFT + i * group, LEFT + (i + 1) * group
+        for i, (u0, u1) in enumerate(zip(style.lines, style.lines[1:])):
             a, b = u0 + 0.35, u1 - 0.35
             wall.stone(u0, a, 0, glass_top)
             wall.stone(b, u1, 0, glass_top)
@@ -254,27 +270,35 @@ def build_walls(body, style):
             wall.patch("trim", u0, u1, style.eaves, style.height)
         style.build(wall, style)
         # 모서리 기둥
-        levels = [0, glass_top, *(style.lobby + i * FLOOR for i in range(style.floors + 1)), style.height]
-        for z0, z1 in zip(levels, levels[1:]):
-            wall.stone(0, LEFT, z0, z1)
-            wall.stone(RIGHT, SIDE, z0, z1)
+        build_corners(wall, [0, glass_top, *floor_lines(style), style.height])
+
+
+def floor_lines(style):
+    return [style.lobby + i * style.floor for i in range(style.floors + 1)]
+
+
+def build_corners(wall, levels):
+    style = wall.style
+    for z0, z1 in zip(levels, levels[1:]):
+        wall.stone(0, style.left, z0, z1)
+        wall.stone(style.right, style.width, z0, z1)
 
 
 def build_roof(body, style):
-    top = style.height
-    lines = [0, LEFT, *(LEFT + i * BAY * 3 for i in range(1, 4)), RIGHT, SIDE]
+    top, width = style.height, style.width
+    lines = [0, *style.lines, width]
     for side in range(4):
         # 밝은 테두리로 옥상 끝을 알아보기 쉽게 한다. 귀퉁이는 비스듬히 만난다.
         for u0, u1 in zip(lines, lines[1:]):
-            a, b = max(u0, BORDER), min(u1, SIDE - BORDER)
-            points = [place(side, u0, 0, top), place(side, u1, 0, top), place(side, b, BORDER, top), place(side, a, BORDER, top)]
+            a, b = max(u0, BORDER), min(u1, width - BORDER)
+            points = [place(width, side, *p, top) for p in ((u0, 0), (u1, 0), (b, BORDER), (a, BORDER))]
             body.patch(points, "trim")
-    count = 6
-    step = (SIDE - 2 * BORDER) / count
+    count = round(width / 5)
+    step = (width - 2 * BORDER) / count
     corners = [(0, 0), (1, 0), (1, 1), (0, 1)]
     for i in range(count):
         for j in range(count):
-            x, y = -HALF + BORDER + i * step, -HALF + BORDER + j * step
+            x, y = -width / 2 + BORDER + i * step, -width / 2 + BORDER + j * step
             points = [(x + a * step, y + b * step, top) for a, b in corners]
             turn = (i * 5 + j * 3 + i * j) % 4
             body.patch(points, "roof", tuple(corners[(k + turn) % 4] for k in range(4)))
@@ -303,11 +327,11 @@ def add_vents(deco, top, spots):
         deco.cylinder(x, y, top + 0.6, top + 0.75, 0.18, "gray", 8, cap=0.08)
 
 
-def add_rails(deco, top, corners, reach=5.0):
+def add_rails(deco, top, corners, reach=5.0, width=29.5):
     """귀퉁이의 난간. 뛰어넘을 가장자리는 비워 둔다. corners는 (x 방향, y 방향)"""
     inset, tall = 0.2, 0.95
     for sx, sy in corners:
-        cx, cy = sx * (HALF - inset), sy * (HALF - inset)
+        cx, cy = sx * (width / 2 - inset), sy * (width / 2 - inset)
         for i in range(5):
             for px, py in {(cx - sx * i * reach / 4, cy), (cx, cy - sy * i * reach / 4)}:
                 deco.box((px - 0.03, py - 0.03, top), (px + 0.03, py + 0.03, top + tall), "gray")

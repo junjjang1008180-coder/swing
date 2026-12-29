@@ -1,6 +1,6 @@
 """건물 모델을 만드는 공용 도구: 텍스처, 도형, 장면, 내보내기.
 
-블렌더 안에서 쓰는 법(homes.py, offices.py, antenna.py가 모두 같다):
+블렌더 안에서 쓰는 법(homes.py, offices.py, towers.py, antenna.py가 모두 같다):
 
     import sys; sys.path.insert(0, "<이 폴더>")
     import homes
@@ -173,7 +173,9 @@ def finish(name, body, deco, materials):
     scene = bpy.data.scenes.get(name) or bpy.data.scenes.new(name)
     for item in list(scene.objects):
         bpy.data.objects.remove(item, do_unlink=True)
-    items = [body.build("body", scene, materials), deco.build("deco_roof", scene, materials[-1:])]
+    items = [body.build("body", scene, materials)]
+    if deco.faces:
+        items.append(deco.build("deco_roof", scene, materials[-1:]))
     bpy.context.window.scene = scene
     for item in items:
         item.data.calc_loop_triangles()
