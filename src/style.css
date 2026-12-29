@@ -189,6 +189,18 @@ body {
   font: 11px ui-monospace, monospace;
 }
 
+#menu label.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 4px;
+}
+
+#menu label.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+
 #menu nav {
   display: flex;
   gap: 8px;

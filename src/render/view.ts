@@ -14,6 +14,8 @@ import { Character } from './character';
 import { ChunkView } from './chunkView';
 import { CollectibleView } from './collectibleView';
 import { RopeView } from './ropeView';
+import { ScreenShake } from './screenShake';
+import { lineStrength, SpeedLines } from './speedLines';
 
 /** 고스트가 이보다 가까우면 시야를 가리므로 숨긴다(m). */
 const GHOST_HIDE_DISTANCE = 1.5;
@@ -41,7 +43,7 @@ export class View {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(
-    config.view.fovDeg,
+    config.options.fov,
     1,
     config.view.near,
     config.view.far,
@@ -51,6 +53,9 @@ export class View {
   private readonly collectibles?: CollectibleView;
   private readonly challenges?: ChallengeView;
   private readonly ghost?: Character;
+  private readonly lines = new SpeedLines();
+  private readonly shake = new ScreenShake();
+  private baseFov = config.options.fov;
   private roll = 0;
   private readonly character = new Character();
   private readonly hand = new THREE.Vector3();
@@ -104,7 +109,7 @@ export class View {
       );
     }
 
-    this.scene.add(this.character.object, this.ropes.left.object, this.ropes.right.object);
+    this.scene.add(this.lines.object, this.character.object, this.ropes.left.object, this.ropes.right.object);
     this.camera.rotation.order = 'YXZ';
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -114,11 +119,19 @@ export class View {
     return this.renderer.info.render.calls;
   }
 
+  /** 바닥에 부딪힌 세기에 맞춰 화면을 흔든다. */
+  land(impact: number): void {
+    if (config.options.shake) this.shake.hit(impact);
+  }
+
   render(frame: ViewFrame, frameTime: number): void {
     const { camera, yaw, pitch, thirdPerson, feet, velocity, ropes, wallNormal, grounded } = frame;
     this.updateLens(yaw, { speed: length(velocity), wallNormal }, frameTime);
     this.camera.position.set(camera.x, camera.y, camera.z);
-    this.camera.rotation.set(pitch, yaw, this.roll);
+    this.shake.update(frameTime);
+    this.camera.rotation.set(pitch + this.shake.pitch, yaw, this.roll + this.shake.roll);
+    const strength = config.options.speedLines ? lineStrength(velocity, yaw, pitch) : 0;
+    this.lines.update(strength, this.camera.aspect, frameTime);
     for (const chunk of this.chunks) chunk.update(camera);
     this.collectibles?.update(camera, frameTime);
     this.challenges?.update();
@@ -159,12 +172,15 @@ export class View {
     { speed, wallNormal }: { speed: number; wallNormal: Vec3 | null },
     frameTime: number,
   ): void {
-    const { fovDeg, fastFovDeg, fastFovSpeed, wallTiltDeg, smoothing } = config.view;
+    const { fastFovExtraDeg, fastFovSpeed, wallTiltDeg, smoothing } = config.view;
     const blend = 1 - Math.exp(-smoothing * frameTime);
 
     const { runSpeed } = config.player;
     const fast = Math.min(1, Math.max(0, (speed - runSpeed) / (fastFovSpeed - runSpeed)));
-    const fov = fovDeg + (fastFovDeg - fovDeg) * fast;
+    // 설정에서 바꾼 시야각은 멈춰 있는 동안에도 바로 보여준다.
+    this.camera.fov += config.options.fov - this.baseFov;
+    this.baseFov = config.options.fov;
+    const fov = config.options.fov + fastFovExtraDeg * fast;
     this.camera.fov += (fov - this.camera.fov) * blend;
     this.camera.updateProjectionMatrix();
 

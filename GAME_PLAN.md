@@ -46,6 +46,7 @@ src/
   render/         카메라, 건물, 로프, 효과
   ui/             속도계, 타이머, 메뉴
   game/           부활, 기록 도전, 고스트
+  audio/          Web Audio로 만드는 소리
 public/models/    GLB 모델
 tests/
 ```

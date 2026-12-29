@@ -30,8 +30,9 @@ const sides = ({ base, size }: BoxShape) => ({
 
 describe('도시 배치', () => {
   it('같은 시드는 같은 도시를, 다른 시드는 다른 도시를 만든다', () => {
-    expect(createCity(7)).toEqual(createCity(7));
-    expect(createCity(7)).not.toEqual(createCity(8));
+    const first = createCity(7);
+    expect(createCity(7)).toEqual(first);
+    expect(first).not.toEqual(createCity(8));
   });
 
   it('1km x 1km가 100m 청크 100개로 나뉘고 빈틈없이 도로가 깔린다', () => {
@@ -53,6 +54,8 @@ describe('도시 배치', () => {
   it('건물이 서로 겹치지 않고, 시험 구역과 도시 밖을 침범하지 않는다', () => {
     expect(generated.length).toBeGreaterThan(300);
     const all = generated.map(sides);
+    // 쌍이 100만 개가 넘으므로 어긋난 것만 모아 한 번에 확인한다.
+    const wrong: unknown[] = [];
     for (const [i, a] of all.entries()) {
       expect(Math.max(-a.minX, a.maxX, -a.minZ, a.maxZ)).toBeLessThan(HALF);
       expect(a.minX > 100 || a.maxX < -100 || a.minZ > 100 || a.maxZ < -100).toBe(true);
@@ -61,9 +64,10 @@ describe('도시 배치', () => {
         const [low, high] = [a, b].sort((p, q) => p.bottom - q.bottom) as [typeof a, typeof b];
         const stacked = high.bottom >= low.top - 1e-6;
         // 지름 0.8m인 캡슐이 끼지 않도록, 틈은 들어갈 수 없게 좁거나 넉넉하게 넓어야 한다.
-        expect(stacked || (gap > -1e-6 && gap < 0.6) || gap > 0.95).toBe(true);
+        if (!(stacked || (gap > -1e-6 && gap < 0.6) || gap > 0.95)) wrong.push({ a, b, gap });
       }
     }
+    expect(wrong).toEqual([]);
   });
 
   it('맞닿은 경사로 조각은 같은 청크에 들어간다', () => {

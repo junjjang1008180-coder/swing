@@ -111,9 +111,8 @@ export const config = {
     hookBuffer: 0.15,
   },
   view: {
-    fovDeg: 90,
-    /** 이 속도(m/s)에서 시야각이 최대가 된다. 달리기 속도부터 넓어진다. */
-    fastFovDeg: 110,
+    /** 빨라질 때 설정한 시야각에서 더 넓어지는 각도와, 가장 넓어지는 속도(m/s) */
+    fastFovExtraDeg: 20,
     fastFovSpeed: 35,
     /** 벽을 달릴 때 화면이 기우는 각도 */
     wallTiltDeg: 6,
@@ -130,6 +129,26 @@ export const config = {
     mouseSensitivity: 0.0022,
     maxPitchDeg: 89,
     maxPixelRatio: 2,
+  },
+  /** 화면 가장자리의 속도선. 속도는 m/s */
+  speedLines: { fromSpeed: 14, fullSpeed: 36, opacity: 0.4 },
+  /** 센 착지의 화면 흔들림. 충격은 바닥에 부딪혀 잃은 속도(m/s)다. */
+  shake: {
+    /** 제자리 점프는 10, 5m 높이에서 떨어지면 13쯤이다. */
+    fromImpact: 14,
+    fullImpact: 32,
+    maxDeg: 1.6,
+    duration: 0.28,
+    /** 흔들리는 동안 오가는 횟수 */
+    wobbles: 2,
+  },
+  audio: {
+    effectsGain: 1.1,
+    reelGain: 0.22,
+    /** 바람이 들리기 시작하는 속도, 가장 커지는 속도(m/s), 소리의 밝기(Hz) */
+    wind: { gain: 0.55, fromSpeed: 7, fullSpeed: 45, lowCutoff: 260, highCutoff: 2600 },
+    /** 이보다 약한 착지는 소리가 없고, 이 충격에서 가장 크다(m/s). */
+    land: { quietImpact: 2, loudImpact: 30 },
   },
   thirdPerson: {
     /** 캐릭터 뒤로 물러나는 거리, 오른쪽 어깨 너머로 비키는 거리, 눈보다 높은 정도 */
@@ -156,5 +175,19 @@ export const config = {
     showTotalSpeed: false,
     /** V 키로 바꾼다. */
     thirdPerson: false,
+    /** 마우스 감도 배율 */
+    sensitivity: 1,
+    /** 시야각(도) */
+    fov: 90,
+    volume: 0.7,
+    shake: true,
+    speedLines: true,
   },
+};
+
+/** 숫자 설정의 범위. 메뉴의 슬라이더와 저장한 값을 확인하는 데 쓴다. */
+export const optionRanges = {
+  sensitivity: { min: 0.2, max: 3, step: 0.05 },
+  fov: { min: 70, max: 110, step: 1 },
+  volume: { min: 0, max: 1, step: 0.05 },
 };

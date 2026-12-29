@@ -24,4 +24,4 @@
 - 포커스나 포인터 잠금을 잃으면 눌린 키를 모두 해제하고 일시정지한다.
 
 ## 폴더
-`src/` 아래 `input` 입력, `physics` 물리, `world` 배치 데이터, `render` 화면, `ui` 표시, `game` 게임 규칙. `public/models/` GLB, `tests/` 테스트.
+`src/` 아래 `input` 입력, `physics` 물리, `world` 배치 데이터, `render` 화면, `ui` 표시, `game` 게임 규칙, `audio` 소리. `public/models/` GLB, `tests/` 테스트.

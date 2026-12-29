@@ -131,7 +131,7 @@ describe('기록 버전', () => {
     const copy = structuredClone(config);
     const version = () => recordVersion(course, 'city', copy);
     const before = version();
-    copy.view.fovDeg = 70;
+    copy.options.fov = 70;
     copy.options.thirdPerson = true;
     expect(version()).toBe(before);
     copy.player.gravity += 1;

@@ -1,6 +1,8 @@
-import type { config } from '../config';
+import { optionRanges, type config } from '../config';
 
 type Options = typeof config.options;
+type NumberKey = keyof typeof optionRanges;
+type SwitchKey = Exclude<keyof Options, NumberKey>;
 
 /** 일시정지 문구와 설정. 바꾼 값은 options에 바로 반영된다. */
 export class PauseMenu {
@@ -18,6 +20,11 @@ export class PauseMenu {
       this.checkbox('자동 점프 (Space를 누르고 있으면 반복)', options, 'autoJump'),
       this.checkbox('낙하를 포함한 전체 속도 표시', options, 'showTotalSpeed'),
       this.checkbox('3인칭 시점 (V)', options, 'thirdPerson'),
+      this.checkbox('센 착지 때 화면 흔들림', options, 'shake'),
+      this.checkbox('속도선', options, 'speedLines'),
+      this.slider('마우스 감도', options, 'sensitivity', (value) => `${value.toFixed(2)}배`),
+      this.slider('시야각', options, 'fov', (value) => `${value}도`),
+      this.slider('음량', options, 'volume', (value) => `${Math.round(value * 100)}%`),
       this.linkList(links),
     );
   }
@@ -43,7 +50,36 @@ export class PauseMenu {
     return nav;
   }
 
-  private checkbox(text: string, options: Options, key: keyof Options): HTMLElement {
+  private slider(
+    text: string,
+    options: Options,
+    key: NumberKey,
+    format: (value: number) => string,
+  ): HTMLElement {
+    const label = document.createElement('label');
+    const value = document.createElement('output');
+    const input = document.createElement('input');
+    const { min, max, step } = optionRanges[key];
+    label.className = 'slider';
+    input.type = 'range';
+    input.min = `${min}`;
+    input.max = `${max}`;
+    input.step = `${step}`;
+    const showValue = () => (value.textContent = format(options[key]));
+    this.refreshers.push(() => {
+      input.value = `${options[key]}`;
+      showValue();
+    });
+    input.addEventListener('input', () => {
+      options[key] = Number(input.value);
+      showValue();
+      this.onChange();
+    });
+    label.append(text, value, input);
+    return label;
+  }
+
+  private checkbox(text: string, options: Options, key: SwitchKey): HTMLElement {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';

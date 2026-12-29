@@ -1,7 +1,9 @@
 import './style.css';
+import { GameAudio } from './audio/gameAudio';
 import { config } from './config';
 import { ChallengeMode } from './game/challengeMode';
 import { Collection } from './game/collection';
+import { Moments } from './game/moments';
 import { fingerprint, recordVersion } from './game/recordVersion';
 import { SaveStore } from './game/saveStore';
 import { Session } from './game/session';
@@ -14,7 +16,7 @@ import { CollisionWorld } from './physics/collisionWorld';
 import { FixedStepper } from './physics/fixedStepper';
 import { findHook, type Hand } from './physics/hookAim';
 import { Player } from './physics/player';
-import { addScaled, horizontalSpeed, vec3, type Vec3 } from './physics/vec3';
+import { addScaled, horizontalSpeed, length, vec3, type Vec3 } from './physics/vec3';
 import { CameraRig } from './render/cameraRig';
 import { View } from './render/view';
 import { ChallengeHud, medalTimes } from './ui/challengeHud';
@@ -72,6 +74,8 @@ async function start(): Promise<void> {
   const look = new Look(config.view.mouseSensitivity, config.view.maxPitchDeg);
   const rig = new CameraRig(collision, config.thirdPerson);
   const player = new Player(collision, config.player, config.options, scene.spawn);
+  const moments = new Moments(player);
+  const audio = new GameAudio(config.options);
   const session = new Session(scene, player, new ChunkStreamer(collision, chunks));
   const courseHud = session.run && new CourseHud(element('course'));
   const cityHud = collection && new CityHud(element('course'), element('hint'), collection);
@@ -96,7 +100,8 @@ async function start(): Promise<void> {
   menu.show('클릭해서 시작');
   setupPointerLock(canvas, {
     onMove: (dx, dy) => {
-      if (!map?.isOpen) look.move(dx, dy);
+      const { sensitivity } = config.options;
+      if (!map?.isOpen) look.move(dx * sensitivity, dy * sensitivity);
     },
     onChange: (locked) => {
       paused = !locked;
@@ -142,6 +147,7 @@ async function start(): Promise<void> {
     const fromYaw = steppedYaw;
     alpha = stepper.advance(frameTime, (dt, progress) => {
       steppedYaw = fromYaw + (look.yaw - fromYaw) * progress;
+      const { hooks } = controls;
       session.step(
         {
           forward: controls.forward,
@@ -150,11 +156,15 @@ async function start(): Promise<void> {
           jumpPressed: controls.consumePress('Space'),
           jumpHeld: controls.jumpHeld,
           aim: aimFrom(eyeAt(player.position)),
-          hooks: controls.hooks,
+          hooks,
           reel: controls.reel,
         },
         dt,
       );
+      for (const moment of moments.step(hooks, dt)) {
+        audio.play(moment);
+        if (moment.kind === 'land') view.land(moment.impact);
+      }
       const event = challenges?.update(
         {
           position: player.position,
@@ -203,7 +213,9 @@ async function start(): Promise<void> {
     }
     // 지도를 보는 동안에는 게임이 멈춘다.
     const stopped = paused || map?.isOpen === true;
+    audio.setActive(!stopped);
     if (!stopped) advance(frameTime);
+    audio.update(length(player.velocity), moments.reelSpeed);
     if (controls.consumePress('KeyV')) {
       config.options.thirdPerson = !config.options.thirdPerson;
       saveOptions();

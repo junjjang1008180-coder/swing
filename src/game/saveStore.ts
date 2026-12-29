@@ -1,4 +1,4 @@
-import { config } from '../config';
+import { config, optionRanges } from '../config';
 
 const KEY = 'swing.save';
 /** 예전 버전의 기록까지 합쳐 이 수만큼만 남긴다. */
@@ -30,6 +30,14 @@ const isRecord = (value: unknown): value is SavedRecord =>
   isNumbers(value.splits) &&
   (value.ghost === null || isNumbers(value.ghost));
 
+/** 기본값과 종류가 같고, 숫자면 정해진 범위 안에 있는지 */
+function isOption(key: string, value: unknown): boolean {
+  if (!Object.hasOwn(config.options, key)) return false;
+  if (!Object.hasOwn(optionRanges, key)) return typeof value === 'boolean';
+  const { min, max } = optionRanges[key as keyof typeof optionRanges];
+  return typeof value === 'number' && value >= min && value <= max;
+}
+
 /** 저장된 글을 믿지 않고, 모양이 맞는 것만 골라낸다. */
 function parse(text: string | null): SaveData {
   const raw: unknown = text === null ? {} : JSON.parse(text);
@@ -43,9 +51,7 @@ function parse(text: string | null): SaveData {
     collected: Array.isArray(data.collected)
       ? data.collected.filter((item) => typeof item === 'string')
       : [],
-    options: Object.fromEntries(
-      options.filter(([key, value]) => key in config.options && typeof value === 'boolean'),
-    ),
+    options: Object.fromEntries(options.filter(([key, value]) => isOption(key, value))),
   };
 }
 
