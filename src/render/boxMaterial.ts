@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { config } from '../config';
 
+/** 눈금이 사라지는 거리. 품질을 바꾸면 모든 눈금 재질에 바로 반영된다. */
+export const gridFade = { value: config.quality[config.options.quality].nearDistance };
+
 interface GridStyle {
   color: number;
   /** 눈금 간격(m)과 색 */
@@ -22,7 +25,7 @@ export function gridMaterial({ color, spacing, lineColor, major }: GridStyle): T
       gridColor: { value: new THREE.Color(lineColor) },
       majorSpacing: { value: major?.spacing ?? 0 },
       majorColor: { value: new THREE.Color(major?.color ?? lineColor) },
-      gridFade: { value: config.view.nearDistance },
+      gridFade,
     });
     shader.vertexShader = shader.vertexShader
       .replace(

@@ -25,6 +25,7 @@ import { CityMap } from './ui/cityMap';
 import { CourseHud, formatTime } from './ui/courseHud';
 import { Crosshair } from './ui/crosshair';
 import { DebugStats } from './ui/debugStats';
+import { LoadingScreen } from './ui/loadingScreen';
 import { PauseMenu } from './ui/pauseMenu';
 import { Speedometer } from './ui/speedometer';
 import { Tuning } from './ui/tuning';
@@ -44,6 +45,7 @@ function element<T extends HTMLElement>(id: string): T {
 }
 
 async function start(): Promise<void> {
+  const loading = new LoadingScreen(element('menu'));
   const canvas = element<HTMLCanvasElement>('game');
   const scene = sceneFromUrl(location.search);
   const chunks = splitIntoChunks(scene.shapes);
@@ -66,7 +68,7 @@ async function start(): Promise<void> {
   };
   const challenges = scene.challenges && new ChallengeMode(scene.challenges, store, recordKey);
   const view = new View(canvas, scene, chunks, collection, challenges?.run);
-  void view.loadModels();
+  await view.loadModels((done, total) => loading.show(done, total));
   const stats = new DebugStats(element('stats'));
   const speedometer = new Speedometer(element('hud'), config.hud, config.options);
   const menu = new PauseMenu(element('menu'), config.options, saveOptions, sceneLinks);
@@ -85,13 +87,16 @@ async function start(): Promise<void> {
   const map = collection && new CityMap(element('map'), scene, collection, challenges);
   const tutorial = new Tutorial();
   let mapOpened = false;
-  // 수치를 바꾸면 이전 기록과 비교할 수 없으므로 최고 기록을 지운다.
-  new TuningPanel(element('tuning'), new Tuning(config), () => {
-    session.run?.clearBest();
-    // 도중에 수치를 바꾼 도전은 기록으로 치지 않는다.
-    recordKeys.clear();
-    challenges?.quit();
-  });
+  // 조절 패널은 개발용이라 배포판에서는 빠진다.
+  if (import.meta.env.DEV) {
+    // 수치를 바꾸면 이전 기록과 비교할 수 없으므로 최고 기록을 지운다.
+    new TuningPanel(element('tuning'), new Tuning(config), () => {
+      session.run?.clearBest();
+      // 도중에 수치를 바꾼 도전은 기록으로 치지 않는다.
+      recordKeys.clear();
+      challenges?.quit();
+    });
+  }
   const stepper = new FixedStepper(config.physics.hz, config.physics.maxFrameTime);
 
   let paused = true;

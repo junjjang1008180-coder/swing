@@ -55,5 +55,5 @@ export function distanceToChunk({ x, z }: Vec3, { bounds }: Chunk): number {
 /** 거리에 따라 청크를 얼마나 자세히 그릴지 정한다. 안개에 완전히 가린 청크는 그리지 않는다. */
 export function chunkDetail(distance: number): 'near' | 'far' | 'hidden' {
   if (distance > config.view.fogFar) return 'hidden';
-  return distance > config.view.nearDistance ? 'far' : 'near';
+  return distance > config.quality[config.options.quality].nearDistance ? 'far' : 'near';
 }

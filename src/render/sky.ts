@@ -77,19 +77,27 @@ export class Sunlight {
   private readonly center = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
-    const { range, mapSize, depth } = config.shadow;
+    const { range, depth } = config.shadow;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     const { shadow } = this.light;
-    this.light.castShadow = true;
-    shadow.mapSize.set(mapSize, mapSize);
     Object.assign(shadow.camera, { left: -range, right: range, top: range, bottom: -range, near: 1, far: depth });
     shadow.camera.updateProjectionMatrix();
     shadow.normalBias = 0.25;
     shadow.bias = -0.0005;
     const ambient = new THREE.HemisphereLight(config.sky.ambientSky, config.sky.ambientGround, config.sky.ambientIntensity);
     this.object.add(this.light, this.light.target, ambient);
+  }
+
+  /** 그림자 그림의 크기를 바꾼다. 0이면 그림자를 끈다. */
+  resizeShadow(size: number): void {
+    const { shadow } = this.light;
+    this.light.castShadow = size > 0;
+    shadow.map?.dispose();
+    shadow.map = null;
+    if (size > 0) shadow.mapSize.set(size, size);
+    this.refresh();
   }
 
   /** 건물의 모양이 바뀌었을 때 부른다. */

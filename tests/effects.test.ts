@@ -149,6 +149,11 @@ describe('설정 저장', () => {
     expect(load({ volume: 50, fov: 'x', sensitivity: -1, shake: 1 })).toEqual({});
   });
 
+  it('그래픽 품질은 정해진 세 가지만 되살린다', () => {
+    for (const quality of ['low', 'normal', 'high']) expect(load({ quality })).toEqual({ quality });
+    for (const quality of ['ultra', '', 2, true, 'toString']) expect(load({ quality })).toEqual({});
+  });
+
   it('기본값이 정해진 범위 안에 있다', () => {
     for (const [key, { min, max }] of Object.entries(optionRanges)) {
       const value = config.options[key as keyof typeof optionRanges];

@@ -1,8 +1,9 @@
-import { optionRanges, type config } from '../config';
+import { optionChoices, optionRanges, type config } from '../config';
 
 type Options = typeof config.options;
 type NumberKey = keyof typeof optionRanges;
-type SwitchKey = Exclude<keyof Options, NumberKey>;
+type ChoiceKey = keyof typeof optionChoices;
+type SwitchKey = Exclude<keyof Options, NumberKey | ChoiceKey>;
 
 /** 일시정지 문구와 설정. 바꾼 값은 options에 바로 반영된다. */
 export class PauseMenu {
@@ -25,6 +26,7 @@ export class PauseMenu {
       this.slider('마우스 감도', options, 'sensitivity', (value) => `${value.toFixed(2)}배`),
       this.slider('시야각', options, 'fov', (value) => `${value}도`),
       this.slider('음량', options, 'volume', (value) => `${Math.round(value * 100)}%`),
+      this.choice('그래픽 품질', options, 'quality'),
       this.linkList(links),
     );
   }
@@ -76,6 +78,22 @@ export class PauseMenu {
       this.onChange();
     });
     label.append(text, value, input);
+    return label;
+  }
+
+  private choice(text: string, options: Options, key: ChoiceKey): HTMLElement {
+    const label = document.createElement('label');
+    const select = document.createElement('select');
+    label.className = 'choice';
+    const names = Object.entries(optionChoices[key]) as [Options[ChoiceKey], string][];
+    select.append(...names.map(([value, name]) => new Option(name, value)));
+    this.refreshers.push(() => (select.value = options[key]));
+    select.addEventListener('change', () => {
+      options[key] = names[select.selectedIndex]![0];
+      select.blur();
+      this.onChange();
+    });
+    label.append(text, select);
     return label;
   }
 

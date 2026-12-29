@@ -152,9 +152,22 @@ describe('청크 충돌체', () => {
 });
 
 it('멀어질수록 자세한 모양, 단순한 모양, 숨김 순서로 바뀐다', () => {
-  const { nearDistance, fogFar } = config.view;
+  const { fogFar } = config.view;
+  const { nearDistance } = config.quality[config.options.quality];
   expect(chunkDetail(0)).toBe('near');
   expect(chunkDetail(nearDistance + 1)).toBe('far');
   expect(chunkDetail(fogFar - 1)).toBe('far');
   expect(chunkDetail(fogFar + 1)).toBe('hidden');
+});
+
+it('품질이 낮아도 건물이 보이는 거리는 같고, 자세한 모양만 줄어든다', () => {
+  const before = config.options.quality;
+  const seen = (['low', 'high'] as const).map((quality) => {
+    config.options.quality = quality;
+    const distances = Array.from({ length: 600 }, (_, i) => chunkDetail(i));
+    return { near: distances.filter((d) => d === 'near').length, shown: distances.filter((d) => d !== 'hidden').length };
+  });
+  config.options.quality = before;
+  expect(seen[0]!.shown).toBe(seen[1]!.shown);
+  expect(seen[0]!.near).toBeLessThan(seen[1]!.near);
 });

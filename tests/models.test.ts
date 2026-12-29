@@ -7,8 +7,9 @@ import { vec3 } from '../src/physics/vec3';
 import { loadModel, loadModels } from '../src/render/modelLibrary';
 import { placeModel } from '../src/render/modelPlacement';
 import { modelRow } from './modelRow';
-import { buildingKinds, matchKind, type BuildingKind } from '../src/world/buildingKinds';
+import { buildingKinds, kindsIn, matchKind, type BuildingKind } from '../src/world/buildingKinds';
 import { city } from '../src/world/city';
+import { flatPractice } from '../src/world/flatPractice';
 import { isRamp, type BoxShape } from '../src/world/shapes';
 import { makeGlb, type GlbBox } from './makeGlb';
 
@@ -132,7 +133,22 @@ describe('모델 불러오기', () => {
     const fetcher = vi.fn(async (url: string) =>
       url.endsWith('/models/home-mid.glb') ? new Response(makeGlb([body])) : new Response('x', { status: url.includes('office') ? 404 : 200 }),
     );
-    expect([...(await loadModels(fetcher)).keys()]).toEqual([home]);
+    expect([...(await loadModels({ fetcher })).keys()]).toEqual([home]);
+  });
+
+  it('실패한 파일까지 세어 진행률이 0에서 끝까지 하나씩 올라간다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const kinds = buildingKinds.slice(0, 4);
+    const fetcher = vi.fn(async (url: string) => new Response('x', { status: url.includes('low') ? 404 : 200 }));
+    const seen: string[] = [];
+    await loadModels({ kinds, fetcher, onProgress: (done, total) => seen.push(`${done}/${total}`) });
+    expect(seen).toEqual(['0/4', '1/4', '2/4', '3/4', '4/4']);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
+  it('장면에 나오는 종류만 고른다', () => {
+    expect(kindsIn(city.shapes)).toHaveLength(buildingKinds.length);
+    expect(kindsIn(flatPractice.shapes)).toEqual([]);
   });
 });
 

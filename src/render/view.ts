@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import { config } from '../config';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { config, type Quality } from '../config';
 import type { ChallengeRun } from '../game/challengeRun';
 import type { Collection } from '../game/collection';
 import type { GhostSample } from '../game/ghost';
 import type { Hand } from '../physics/hookAim';
 import type { Rope } from '../physics/rope';
 import { addScaled, length, vec3, type Vec3 } from '../physics/vec3';
+import { kindsIn } from '../world/buildingKinds';
 import type { Chunk } from '../world/chunks';
 import type { Arrow, Scene, Zone } from '../world/shapes';
-import { useRadialFog } from './boxMaterial';
+import { gridFade, useRadialFog } from './boxMaterial';
 import { loadModels } from './modelLibrary';
 import { createSky, Sunlight, useSkyFog } from './sky';
 import { ChallengeView } from './challengeView';
@@ -58,6 +60,7 @@ export class View {
   private readonly shake = new ScreenShake();
   private baseFov = config.options.fov;
   private roll = 0;
+  private quality: Quality = config.options.quality;
   private readonly character = new Character();
   private readonly hand = new THREE.Vector3();
   private readonly ropes = {
@@ -67,12 +70,12 @@ export class View {
 
   constructor(
     canvas: HTMLCanvasElement,
-    scene: Scene,
+    private readonly place: Scene,
     chunks: readonly Chunk[],
     collection?: Collection,
     run?: ChallengeRun,
   ) {
-    const { floor, course, arrows = [] } = scene;
+    const { floor, course, arrows = [] } = place;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     useRadialFog();
     useSkyFog();
@@ -85,7 +88,7 @@ export class View {
     if (course) {
       // 시작 구역은 안에 서서 보게 되므로 바닥에만 표시한다.
       const { min, max } = course.start;
-      const pad = { min: { ...min, y: scene.spawn.y - 0.04 }, max: { ...max, y: scene.spawn.y } };
+      const pad = { min: { ...min, y: place.spawn.y - 0.04 }, max: { ...max, y: place.spawn.y } };
       this.scene.add(zoneMesh(pad, 0x55e07a), zoneMesh(course.finish, 0xffc93c));
     }
     for (const route of ['safe', 'fast'] as const) {
@@ -96,8 +99,8 @@ export class View {
       this.collectibles = new CollectibleView(collection);
       this.scene.add(this.collectibles.object);
     }
-    if (run && scene.challenges) {
-      this.challenges = new ChallengeView(scene.challenges, run);
+    if (run && place.challenges) {
+      this.challenges = new ChallengeView(place.challenges, run);
       this.ghost = new Character(true);
       this.scene.add(this.challenges.object, this.ghost.object);
     }
@@ -110,16 +113,50 @@ export class View {
 
     this.scene.add(this.lines.object, this.character.object, this.ropes.left.object, this.ropes.right.object);
     this.camera.rotation.order = 'YXZ';
-    this.resize();
+    this.applyQuality();
     window.addEventListener('resize', () => this.resize());
   }
 
-  /** 준비된 GLB가 있으면 회색 도형을 바꾼다. 게임은 기다리지 않고 회색 도형으로 시작한다. */
-  async loadModels(): Promise<void> {
-    const models = await loadModels();
-    if (models.size === 0) return;
-    for (const chunk of this.chunks) chunk.useModels(models);
+  /** 이 장면에 나오는 건물의 GLB를 불러와 회색 도형을 바꾸고, 시작하기 전에 GPU에 모두 올려 둔다. */
+  async loadModels(onProgress?: (done: number, total: number) => void): Promise<void> {
+    const kinds = kindsIn(this.place.shapes);
+    if (kinds.length > 0) {
+      const textures = new KTX2Loader().detectSupport(this.renderer);
+      const models = await loadModels({ kinds, textures, onProgress });
+      textures.dispose();
+      for (const chunk of this.chunks) chunk.useModels(models);
+      this.sunlight.refresh();
+    }
+    this.warmUp();
+  }
+
+  /**
+   * 숨은 것까지 모두 한 번 그린다. 그림과 도형을 올리고 셰이더를 만드는 일이
+   * 플레이 중 처음 보이는 순간에 몰려 화면이 멈추는 것을 막는다.
+   */
+  private warmUp(): void {
+    const hidden: THREE.Object3D[] = [];
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((object) => {
+      if (!object.visible) hidden.push(object);
+      if (object.frustumCulled) culled.push(object);
+    });
+    for (const object of hidden) object.visible = true;
+    for (const object of culled) object.frustumCulled = false;
     this.sunlight.refresh();
+    this.renderer.render(this.scene, this.camera);
+    for (const object of hidden) object.visible = false;
+    for (const object of culled) object.frustumCulled = true;
+    // 숨은 것까지 담긴 그림자를 다음 장면에서 다시 그린다.
+    this.sunlight.refresh();
+  }
+
+  private applyQuality(): void {
+    this.quality = config.options.quality;
+    const { nearDistance, shadowMapSize } = config.quality[this.quality];
+    gridFade.value = nearDistance;
+    this.sunlight.resizeShadow(shadowMapSize);
+    this.resize();
   }
 
   get drawCalls(): number {
@@ -133,6 +170,10 @@ export class View {
 
   render(frame: ViewFrame, frameTime: number): void {
     const { camera, yaw, pitch, thirdPerson, feet, velocity, ropes, wallNormal, grounded } = frame;
+    if (config.options.quality !== this.quality) {
+      this.applyQuality();
+      this.warmUp();
+    }
     this.updateLens(yaw, { speed: length(velocity), wallNormal }, frameTime);
     this.camera.position.set(camera.x, camera.y, camera.z);
     this.shake.update(frameTime);
@@ -200,7 +241,8 @@ export class View {
 
   private resize(): void {
     const { innerWidth: w, innerHeight: h } = window;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, config.view.maxPixelRatio));
+    const { maxPixelRatio } = config.quality[this.quality];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

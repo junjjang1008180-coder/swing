@@ -1,5 +1,5 @@
 import { vec3, type Vec3 } from '../physics/vec3';
-import type { BoxLook, BoxShape } from './shapes';
+import { isRamp, type BoxLook, type BoxShape, type Shape } from './shapes';
 
 /** 같은 모델을 쓰는 건물의 종류. 이름이 public/models/의 파일 이름이다. */
 export interface BuildingKind {
@@ -72,4 +72,10 @@ export function matchKind({ look, size, road }: BoxShape): KindMatch | null {
     }
   }
   return best;
+}
+
+/** 이 모양들을 그리는 데 필요한 종류 */
+export function kindsIn(shapes: readonly Shape[]): BuildingKind[] {
+  const used = new Set(shapes.map((shape) => (isRamp(shape) ? undefined : matchKind(shape)?.kind)));
+  return buildingKinds.filter((kind) => used.has(kind));
 }

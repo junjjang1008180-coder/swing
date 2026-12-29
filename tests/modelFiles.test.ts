@@ -1,59 +1,61 @@
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import { buildingKinds } from '../src/world/buildingKinds';
 
-/** public/models/에 있는 모든 GLB. 값은 base64로 담은 파일 내용이다. */
-const files = import.meta.glob<string>('../public/models/*.glb', {
-  query: '?inline',
-  import: 'default',
-  eager: true,
-});
+/** 게임이 불러오는 압축한 GLB와, 블렌더에서 내보낸 원본. 값은 base64로 담은 파일 내용이다. */
+const files = import.meta.glob<string>('../public/models/*.glb', { query: '?inline', import: 'default', eager: true });
+const sources = import.meta.glob<string>('../assets/models/*.glb', { query: '?inline', import: 'default', eager: true });
+await MeshoptDecoder.ready;
+
+interface Packed {
+  byteOffset: number;
+  byteLength: number;
+  byteStride: number;
+  count: number;
+  mode: string;
+}
 
 interface Gltf {
+  asset: { extras?: { source?: string } };
   nodes: { name: string; mesh?: number; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
   meshes: { primitives: { attributes: Record<string, number>; indices?: number }[] }[];
   accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; min?: number[]; max?: number[] }[];
   materials?: unknown[];
   images?: { bufferView: number; mimeType: string }[];
-  bufferViews: { byteOffset?: number; byteLength: number }[];
+  bufferViews: { byteOffset?: number; byteLength: number; extensions?: { EXT_meshopt_compression?: Packed } }[];
   extensionsRequired?: string[];
 }
 
+const bytesOf = (dataUrl: string) => Uint8Array.from(atob(dataUrl.split(',')[1]!), (c) => c.charCodeAt(0));
+
 function read(dataUrl: string): { json: Gltf; binary: Uint8Array } {
-  const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]!), (c) => c.charCodeAt(0));
+  const bytes = bytesOf(dataUrl);
   const length = new DataView(bytes.buffer).getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length))) as Gltf;
   return { json, binary: bytes.subarray(28 + length) };
 }
 
+/** Meshopt로 압축한 값을 풀어 읽는다. */
+function decode({ json, binary }: ReturnType<typeof read>, accessor: number): DataView {
+  const packed = json.bufferViews[json.accessors[accessor]!.bufferView]!.extensions!.EXT_meshopt_compression!;
+  const { byteOffset, byteLength, count, byteStride, mode } = packed;
+  const target = new Uint8Array(count * byteStride);
+  MeshoptDecoder.decodeGltfBuffer(target, count, byteStride, binary.subarray(byteOffset, byteOffset + byteLength), mode);
+  return new DataView(target.buffer);
+}
+
 /** 물체의 삼각형마다 세 꼭짓점의 좌표 */
-function triangles({ json, binary }: ReturnType<typeof read>, mesh: number): number[][][] {
-  const view = (index: number) => {
-    const { bufferView, byteOffset = 0 } = json.accessors[index]!;
-    const start = (json.bufferViews[bufferView]!.byteOffset ?? 0) + byteOffset;
-    return new DataView(binary.buffer, binary.byteOffset + start);
-  };
-  return json.meshes[mesh]!.primitives.flatMap(({ attributes, indices }) => {
-    const points = view(attributes.POSITION!);
-    const order = view(indices!);
-    const { count, componentType } = json.accessors[indices!]!;
-    const wide = componentType === 5125;
+function triangles(file: ReturnType<typeof read>, mesh: number): number[][][] {
+  return file.json.meshes[mesh]!.primitives.flatMap(({ attributes, indices }) => {
+    const points = decode(file, attributes.POSITION!);
+    const order = decode(file, indices!);
+    const { count, componentType } = file.json.accessors[indices!]!;
     const corner = (i: number) => {
-      const at = wide ? order.getUint32(i * 4, true) : order.getUint16(i * 2, true);
+      const at = componentType === 5125 ? order.getUint32(i * 4, true) : order.getUint16(i * 2, true);
       return [0, 4, 8].map((offset) => points.getFloat32(at * 12 + offset, true));
     };
     return Array.from({ length: count / 3 }, (_, i) => [0, 1, 2].map((k) => corner(i * 3 + k)));
   });
-}
-
-/** PNG나 JPEG의 너비와 높이 */
-function imageSize(data: Uint8Array): [number, number] {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (view.getUint32(0) === 0x89504e47) return [view.getUint32(16), view.getUint32(20)];
-  for (let at = 2; at < data.length; at += 2 + view.getUint16(at + 2)) {
-    const marker = data[at + 1]!;
-    if (marker >= 0xc0 && marker <= 0xc3) return [view.getUint16(at + 7), view.getUint16(at + 5)];
-  }
-  throw new Error('이미지 크기를 읽을 수 없습니다');
 }
 
 describe.each(Object.entries(files))('%s', (path, dataUrl) => {
@@ -93,14 +95,14 @@ describe.each(Object.entries(files))('%s', (path, dataUrl) => {
     expect(area / (size.x * size.z)).toBeCloseTo(1, 3);
   });
 
-  it('위치, 회전, 크기 변환이 적용되어 있고 압축 확장을 쓰지 않는다', () => {
+  it('위치, 회전, 크기 변환이 적용되어 있고 Meshopt와 KTX2로 압축되어 있다', () => {
     for (const node of json.nodes) {
       expect(node.matrix).toBeUndefined();
       expect(node.translation ?? [0, 0, 0]).toEqual([0, 0, 0]);
       expect(node.rotation ?? [0, 0, 0, 1]).toEqual([0, 0, 0, 1]);
       expect(node.scale ?? [1, 1, 1]).toEqual([1, 1, 1]);
     }
-    expect(json.extensionsRequired ?? []).toEqual([]);
+    expect([...json.extensionsRequired!].sort()).toEqual(['EXT_meshopt_compression', 'KHR_texture_basisu']);
   });
 
   it('삼각형 5,000개, 재질 2개, 텍스처 1024px을 넘지 않는다', () => {
@@ -110,14 +112,30 @@ describe.each(Object.entries(files))('%s', (path, dataUrl) => {
     );
     expect(triangles).toBeLessThanOrEqual(5000);
     expect(json.materials?.length ?? 0).toBeLessThanOrEqual(2);
-    for (const { bufferView } of json.images ?? []) {
-      const { byteOffset = 0, byteLength } = json.bufferViews[bufferView]!;
-      const size = imageSize(binary.subarray(byteOffset, byteOffset + byteLength));
-      expect(Math.max(...size)).toBeLessThanOrEqual(1024);
+    for (const { bufferView, mimeType } of json.images!) {
+      expect(mimeType).toBe('image/ktx2');
+      const { byteOffset = 0 } = json.bufferViews[bufferView]!;
+      const header = new DataView(binary.buffer, binary.byteOffset + byteOffset);
+      expect(header.getUint32(1)).toBe(0x4b545820); // "KTX "
+      const [width, height, levels] = [20, 24, 40].map((at) => header.getUint32(at, true)) as [number, number, number];
+      expect(Math.max(width, height)).toBeLessThanOrEqual(1024);
+      // 멀리서 어른거리지 않게 작은 그림까지 모두 담는다.
+      expect(levels).toBe(Math.log2(Math.max(width, height)) + 1);
     }
+  });
+
+  it('assets/models/의 원본으로 만든 최신 파일이다', async () => {
+    const source = bytesOf(sources[path.replace('public', 'assets')]!);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', source));
+    const text = [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    expect(json.asset.extras?.source, 'npm run models를 다시 실행하세요').toBe(text);
+    const count = (gltf: Gltf) => gltf.accessors.reduce((sum, item) => sum + item.count, 0);
+    expect(count(json)).toBeLessThanOrEqual(count(read(sources[path.replace('public', 'assets')]!).json));
   });
 });
 
-it('모델 파일을 찾았다', () => {
-  expect(Object.keys(files).length).toBeGreaterThan(0);
+it('원본마다 압축한 파일이 있다', () => {
+  const names = (list: object) => Object.keys(list).map((path) => path.split('/').at(-1));
+  expect(names(files).length).toBeGreaterThan(0);
+  expect(names(files)).toEqual(names(sources));
 });

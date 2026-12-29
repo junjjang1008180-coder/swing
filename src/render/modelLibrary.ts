@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildingKinds, type BuildingKind } from '../world/buildingKinds';
 
@@ -11,6 +13,15 @@ export interface ModelPart {
 export type Model = readonly ModelPart[];
 export type Models = ReadonlyMap<BuildingKind, Model>;
 type Fetcher = (url: string) => Promise<Response>;
+
+interface LoadOptions {
+  kinds?: readonly BuildingKind[];
+  fetcher?: Fetcher;
+  /** 압축한 텍스처를 푸는 도구. 그래픽 카드에 따라 다르므로 화면 쪽에서 만들어 준다. */
+  textures?: KTX2Loader;
+  /** 파일 하나가 끝날 때마다 부른다. 실패한 파일도 끝난 것으로 센다. */
+  onProgress?: (done: number, total: number) => void;
+}
 
 /** 충돌 모양과 이보다 많이 다르면 경고한다. */
 const TOLERANCE = 0.05;
@@ -57,7 +68,11 @@ function toParts(meshes: readonly THREE.Mesh[]): ModelPart[] {
 }
 
 /** 종류와 이름이 같은 GLB를 불러온다. 없거나 쓸 수 없으면 null이고, 그 건물은 회색 도형으로 남는다. */
-export async function loadModel(kind: BuildingKind, fetcher: Fetcher = fetch): Promise<Model | null> {
+export async function loadModel(
+  kind: BuildingKind,
+  fetcher: Fetcher = fetch,
+  textures?: KTX2Loader,
+): Promise<Model | null> {
   const file = `${kind.name}.glb`;
   try {
     const response = await fetcher(`${import.meta.env.BASE_URL}models/${file}`);
@@ -71,7 +86,9 @@ export async function loadModel(kind: BuildingKind, fetcher: Fetcher = fetch): P
       throw new Error('GLB 파일이 아닙니다');
     }
 
-    const { scene } = await new GLTFLoader().parseAsync(data, '');
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    if (textures) loader.setKTX2Loader(textures);
+    const { scene } = await loader.parseAsync(data, '');
     scene.updateMatrixWorld(true);
     const meshes: THREE.Mesh[] = [];
     const bounds = new THREE.Box3();
@@ -100,9 +117,20 @@ export async function loadModel(kind: BuildingKind, fetcher: Fetcher = fetch): P
   }
 }
 
-export async function loadModels(fetcher?: Fetcher): Promise<Models> {
+export async function loadModels({
+  kinds = buildingKinds,
+  fetcher,
+  textures,
+  onProgress,
+}: LoadOptions = {}): Promise<Models> {
+  let done = 0;
+  onProgress?.(done, kinds.length);
   const loaded = await Promise.all(
-    buildingKinds.map(async (kind) => [kind, await loadModel(kind, fetcher)] as const),
+    kinds.map(async (kind) => {
+      const model = await loadModel(kind, fetcher, textures);
+      onProgress?.(++done, kinds.length);
+      return [kind, model] as const;
+    }),
   );
   return new Map(loaded.filter((entry): entry is [BuildingKind, Model] => entry[1] !== null));
 }

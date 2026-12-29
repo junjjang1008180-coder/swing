@@ -1,3 +1,5 @@
+export type Quality = 'low' | 'normal' | 'high';
+
 /** 조절 가능한 모든 수치. 단위는 m, 초, 도. GAME_PLAN.md의 "시작 수치"가 기준이다. */
 export const config = {
   physics: {
@@ -118,8 +120,6 @@ export const config = {
     wallTiltDeg: 6,
     /** 시야각과 기울기가 따라가는 빠르기(1/초) */
     smoothing: 7,
-    /** 이 거리까지 벽면 눈금을 그린다. 더 멀면 단순한 상자로 바꾼다. */
-    nearDistance: 160,
     /** 안개가 끼기 시작하는 거리와 완전히 가리는 거리. 가려진 청크는 그리지 않는다. */
     fogNear: 110,
     fogFar: 480,
@@ -128,7 +128,16 @@ export const config = {
     /** 마우스 1픽셀당 회전(라디안) */
     mouseSensitivity: 0.0022,
     maxPitchDeg: 89,
-    maxPixelRatio: 2,
+  },
+  /**
+   * 그래픽 품질. 보이는 거리와 물리는 모두 같아서 기록에 영향을 주지 않는다.
+   * maxPixelRatio는 화면 점의 촘촘함, shadowMapSize는 그림자 그림의 크기(0이면 그림자 없음),
+   * nearDistance는 건물 모델과 벽면 눈금을 그리는 거리(m)다. 더 멀면 단순한 상자로 바꾼다.
+   */
+  quality: {
+    low: { maxPixelRatio: 1, shadowMapSize: 0, nearDistance: 90 },
+    normal: { maxPixelRatio: 1.5, shadowMapSize: 2048, nearDistance: 160 },
+    high: { maxPixelRatio: 2, shadowMapSize: 4096, nearDistance: 160 },
   },
   /** 해 질 녘의 하늘과 햇빛 */
   sky: {
@@ -148,9 +157,8 @@ export const config = {
     glow: 0xffb060,
   },
   shadow: {
-    /** 플레이어 둘레로 그림자를 그리는 거리(m)와 그림자 그림의 크기 */
+    /** 플레이어 둘레로 그림자를 그리는 거리(m) */
     range: 190,
-    mapSize: 4096,
     /** 해 쪽으로 그림자를 만드는 건물을 찾는 깊이 */
     depth: 900,
     /** 이만큼 움직일 때마다 그림자를 다시 그린다. */
@@ -208,6 +216,7 @@ export const config = {
     volume: 0.7,
     shake: true,
     speedLines: true,
+    quality: 'high' as Quality,
   },
 };
 
@@ -216,4 +225,9 @@ export const optionRanges = {
   sensitivity: { min: 0.2, max: 3, step: 0.05 },
   fov: { min: 70, max: 110, step: 1 },
   volume: { min: 0, max: 1, step: 0.05 },
+};
+
+/** 여러 값 중 하나를 고르는 설정의 값과 이름 */
+export const optionChoices = {
+  quality: { low: '낮음', normal: '보통', high: '높음' } satisfies Record<Quality, string>,
 };
