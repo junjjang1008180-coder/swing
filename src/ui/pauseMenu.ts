@@ -5,6 +5,7 @@ type Options = typeof config.options;
 /** 일시정지 문구와 설정. 바꾼 값은 options에 바로 반영된다. */
 export class PauseMenu {
   private readonly message = document.createElement('div');
+  private readonly refreshers: (() => void)[] = [];
 
   constructor(
     private readonly root: HTMLElement,
@@ -15,12 +16,14 @@ export class PauseMenu {
       this.message,
       this.checkbox('자동 점프 (Space를 누르고 있으면 반복)', options, 'autoJump'),
       this.checkbox('낙하를 포함한 전체 속도 표시', options, 'showTotalSpeed'),
+      this.checkbox('3인칭 시점 (V)', options, 'thirdPerson'),
       this.linkList(links),
     );
   }
 
   show(text: string): void {
     this.message.textContent = text;
+    for (const refresh of this.refreshers) refresh();
     this.root.hidden = false;
   }
 
@@ -43,7 +46,7 @@ export class PauseMenu {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';
-    input.checked = options[key];
+    this.refreshers.push(() => (input.checked = options[key]));
     input.addEventListener('change', () => {
       options[key] = input.checked;
       input.blur();

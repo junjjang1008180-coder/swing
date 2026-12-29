@@ -5,6 +5,8 @@ const GAME_KEYS = new Set([
   'KeyD',
   'KeyQ',
   'KeyE',
+  'KeyR',
+  'KeyV',
   'Space',
   'ShiftLeft',
   'ShiftRight',
@@ -15,7 +17,8 @@ const mouseCode = (e: MouseEvent) => `Mouse${e.button}`;
 /** 게임 키와 마우스 버튼의 눌림 상태를 보관한다. 켜져 있을 때만 입력을 받는다. */
 export class Controls {
   private readonly held = new Set<string>();
-  private jumpQueued = false;
+  /** 눌렸지만 아직 처리하지 않은 키 */
+  private readonly pressed = new Set<string>();
   private enabled = false;
 
   constructor(target: EventTarget) {
@@ -31,7 +34,7 @@ export class Controls {
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     this.held.clear();
-    this.jumpQueued = false;
+    this.pressed.clear();
   }
 
   get forward(): number {
@@ -58,17 +61,15 @@ export class Controls {
     return this.held.has('ShiftLeft') || this.held.has('ShiftRight');
   }
 
-  /** 새로 누른 점프를 한 번만 돌려준다. */
-  consumeJump(): boolean {
-    const queued = this.jumpQueued;
-    this.jumpQueued = false;
-    return queued;
+  /** 새로 누른 키를 한 번만 알려준다. */
+  consumePress(code: 'Space' | 'KeyR' | 'KeyV'): boolean {
+    return this.pressed.delete(code);
   }
 
   private onDown(e: KeyboardEvent): void {
     if (!this.enabled || !GAME_KEYS.has(e.code)) return;
     e.preventDefault();
-    if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
+    if (!e.repeat) this.pressed.add(e.code);
     this.held.add(e.code);
   }
 

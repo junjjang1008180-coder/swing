@@ -30,11 +30,16 @@ export class RopeView {
     this.line.frustumCulled = false;
   }
 
-  update(camera: THREE.Camera, rope: Rope | null): void {
+  /** hand가 없으면 1인칭으로 보고 화면 아래쪽에서 로프를 그린다. */
+  update(camera: THREE.Camera, rope: Rope | null, hand: THREE.Vector3 | null): void {
     this.object.visible = rope !== null;
     if (!rope) return;
-    camera.updateMatrixWorld();
-    this.hand.set(this.side * 0.4, -0.35, -0.5).applyMatrix4(camera.matrixWorld);
+    if (hand) {
+      this.hand.copy(hand);
+    } else {
+      camera.updateMatrixWorld();
+      this.hand.set(this.side * 0.4, -0.35, -0.5).applyMatrix4(camera.matrixWorld);
+    }
     this.anchor.set(rope.anchor.x, rope.anchor.y, rope.anchor.z);
     this.direction.subVectors(this.anchor, this.hand);
     const distance = this.direction.length();

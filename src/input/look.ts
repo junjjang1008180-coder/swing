@@ -11,6 +11,11 @@ export class Look {
     this.maxPitch = (maxPitchDeg * Math.PI) / 180;
   }
 
+  reset(): void {
+    this.yaw = 0;
+    this.pitch = 0;
+  }
+
   move(dx: number, dy: number): void {
     this.yaw -= dx * this.sensitivity;
     this.pitch = Math.max(

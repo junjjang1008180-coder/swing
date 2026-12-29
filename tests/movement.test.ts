@@ -5,6 +5,7 @@ import { NO_INPUT, Player, type PlayerInput } from '../src/physics/player';
 import { horizontalSpeed, vec3, type Vec3 } from '../src/physics/vec3';
 import type { BoxShape } from '../src/world/shapes';
 
+const RUN = config.player.runSpeed;
 const DT = 1 / config.physics.hz;
 const WINDOW = Math.round(config.player.bhopWindow / DT);
 const IDLE = NO_INPUT;
@@ -46,17 +47,17 @@ describe('달리기와 점프', () => {
   it.each([
     ['앞', { forward: 1 }],
     ['대각선', { forward: 1, right: 1 }],
-  ])('%s으로 달리는 최고 속도가 8m/s 근처다', (_name, input) => {
+  ])('%s으로 달리는 최고 속도가 설정한 달리기 속도 근처다', (_name, input) => {
     const player = spawn(flat);
     run(player, 360, input);
-    expect(speedOf(player)).toBeGreaterThan(7.8);
-    expect(speedOf(player)).toBeLessThan(8.2);
+    expect(speedOf(player)).toBeGreaterThan(RUN * 0.98);
+    expect(speedOf(player)).toBeLessThan(RUN * 1.02);
   });
 
-  it('땅에서 좌우로 돌며 달려도 8m/s를 넘지 않는다', () => {
+  it('땅에서 좌우로 돌며 달려도 달리기 속도를 넘지 않는다', () => {
     const player = spawn(flat);
     for (let i = 0; i < 600; i++) run(player, 1, { forward: 1, right: 1, yaw: -i * 0.02 });
-    expect(speedOf(player)).toBeLessThan(8.2);
+    expect(speedOf(player)).toBeLessThan(RUN * 1.02);
   });
 
   it('W는 -Z, D는 +X로 움직인다', () => {
@@ -157,20 +158,20 @@ describe('공중 가속', () => {
     ['D와 오른쪽', 1],
     ['A와 왼쪽', -1],
   ])('%s 시선을 같이 돌리면 빨라진다', (_name, side) => {
-    const player = spawn(flat, vec3(0, 0, -8));
+    const player = spawn(flat, vec3(0, 0, -RUN));
     jump(player);
     // 초당 약 115도로 시선을 돌린다.
     for (let i = 0; i < 75; i++) run(player, 1, { right: side, yaw: -side * i * DT * 2 });
     expect(player.grounded).toBe(false);
-    expect(speedOf(player)).toBeGreaterThan(8.5);
+    expect(speedOf(player)).toBeGreaterThan(RUN + 0.5);
   });
 
   it('W만 누르면 연속 점프해도 달리기 속도를 넘지 않는다', () => {
-    const player = spawn(flat, vec3(0, 0, -8));
+    const player = spawn(flat, vec3(0, 0, -RUN));
     for (let i = 0; i < 1200; i++) {
       player.step({ ...IDLE, forward: 1, jumpPressed: player.grounded }, DT);
     }
-    expect(speedOf(player)).toBeLessThan(8.2);
+    expect(speedOf(player)).toBeLessThan(RUN * 1.02);
   });
 });
 
@@ -228,7 +229,7 @@ describe('벽 충돌', () => {
     run(player, 60, { forward: 1 });
     for (let i = 0; i < 300; i++) {
       run(player, 1, { forward: 1 });
-      expect(speedOf(player)).toBeGreaterThan(7.8);
+      expect(speedOf(player)).toBeGreaterThan(RUN * 0.98);
     }
   });
 });

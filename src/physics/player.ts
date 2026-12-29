@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { isRamp, type Shape } from '../world/shapes';
 import {
   airAccelerate,
   applyFriction,
@@ -9,6 +10,7 @@ import type { CapsuleCollider, SweepHit } from './collisionWorld';
 import { findHook, type Hand, type SurfaceRaycaster } from './hookAim';
 import { reelRopes, Rope, solveRopes } from './rope';
 import { slideMove } from './slideMove';
+import { WallRun } from './wallRun';
 import {
   addScaled,
   dot,
@@ -67,12 +69,16 @@ const cosDeg = (deg: number) => Math.cos((deg * Math.PI) / 180);
 export class Player {
   velocity: Vec3 = vec3(0, 0, 0);
   grounded = false;
+  /** 밟고 있는 도형. 모서리에 걸쳤거나 공중이면 null. */
+  ground: Shape | null = null;
   lastBhop: BhopResult | null = null;
   readonly ropes: Record<Hand, Rope | null> = { left: null, right: null };
 
   /** 밟고 있는 면. grounded일 때만 의미가 있다. */
   private groundNormal: Vec3 = UP;
-  private onLaunchRamp = false;
+  /** 달리고 있는 벽의 바깥쪽 법선. 벽을 달리지 않으면 null. */
+  wallNormal: Vec3 | null = null;
+  private readonly wallRun: WallRun;
   private previous: Vec3;
   private current: Vec3;
   private ticksOnGround = Infinity;
@@ -87,6 +93,7 @@ export class Player {
     spawn: Vec3,
     private readonly ropeSettings: typeof config.rope = config.rope,
   ) {
+    this.wallRun = new WallRun(config.wall);
     this.previous = { ...spawn };
     this.current = { ...spawn };
   }
@@ -122,7 +129,14 @@ export class Player {
     // 점프한 스텝에는 다시 바닥에 붙이지 않는다.
     const airborne = !this.grounded;
     if (airborne) {
-      if (wishDir) {
+      if (this.ticksSinceJumpPress <= windowTicks && this.wallRun.canJump(dt)) {
+        this.velocity = this.wallRun.jump(this.velocity);
+        this.lastJumpSpeed = horizontalSpeed(this.velocity);
+        this.ticksSinceJumpPress = Infinity;
+      }
+      if (this.wallRun.running) {
+        this.velocity = this.wallRun.accelerate(this.velocity, s.runSpeed, s.groundAccel, dt);
+      } else if (wishDir) {
         this.velocity = airAccelerate(
           this.velocity,
           wishDir,
@@ -133,10 +147,11 @@ export class Player {
         );
       }
     }
+    const gravity = this.wallRun.running ? config.wall.gravity : s.gravity;
     const energy = this.energyAt(this.current);
     if (airborne) {
       // 중력을 이동 앞뒤로 반씩 나눠 적용해 점프 높이를 정확하게 한다.
-      this.velocity.y -= (s.gravity * dt) / 2;
+      this.velocity.y -= (gravity * dt) / 2;
     }
     this.limitSpeed();
 
@@ -144,7 +159,7 @@ export class Player {
     const start = addScaled(this.current, UP, halfHeight);
     const moved = slideMove(this.collider, start, this.velocity, dt, s.skin);
     this.velocity = { ...moved.velocity };
-    if (airborne) this.velocity.y -= (s.gravity * dt) / 2;
+    if (airborne) this.velocity.y -= (gravity * dt) / 2;
 
     const ropes = this.activeRopes();
     const wasTaut = ropes.some((rope) => rope.taut);
@@ -161,7 +176,32 @@ export class Player {
 
     const center = this.findGround(moved.center, moved.contacts, taut);
     this.current = addScaled(center, UP, -halfHeight);
+    this.velocity = this.wallRun.update(
+      this.velocity,
+      [...this.probeRunningWall(center), ...moved.contacts],
+      { wishDir, grounded: this.grounded, roped: ropes.length > 0 },
+      dt,
+    );
+    this.wallNormal = this.wallRun.running?.normal ?? null;
     this.limitSpeed();
+  }
+
+  /** 멈춘 상태로 옮긴다. 누르고 있던 갈고리는 다시 눌러야 걸린다. */
+  teleport(position: Vec3): void {
+    this.previous = { ...position };
+    this.current = { ...position };
+    this.velocity = vec3(0, 0, 0);
+    this.grounded = false;
+    this.ground = null;
+    this.ticksOnGround = Infinity;
+    this.ticksSinceJumpPress = Infinity;
+    this.lastJumpSpeed = null;
+    this.wallRun.reset();
+    this.wallNormal = null;
+    for (const hand of HANDS) {
+      this.ropes[hand] = null;
+      this.ticksHooking[hand] = Infinity;
+    }
   }
 
   private activeRopes(): Rope[] {
@@ -213,7 +253,7 @@ export class Player {
       wishDir !== null &&
       normal.y < cosDeg(s.downhillMinDeg) &&
       dot(wishDir, normalize(vec3(normal.x, 0, normal.z))) > 0.1;
-    const slippery = downhill || (this.onLaunchRamp && wishDir !== null);
+    const slippery = downhill || (this.isOnLaunchRamp() && wishDir !== null);
 
     if (downhill) {
       const pull = projectOnPlane(vec3(0, -s.gravity, 0), normal);
@@ -247,7 +287,9 @@ export class Player {
   private findGround(center: Vec3, contacts: readonly SweepHit[], ropeTaut: boolean): Vec3 {
     const s = this.settings;
     const wasGrounded = this.grounded;
+    const launching = this.isOnLaunchRamp();
     this.grounded = false;
+    this.ground = null;
 
     // 이번 이동에서 부딪혀 올라탄 면이 있으면 그 면이 바닥이다.
     const steppedOn = contacts.findLast(
@@ -259,7 +301,8 @@ export class Player {
     }
 
     const speed = length(this.velocity);
-    const snapping = wasGrounded && !ropeTaut && speed <= s.groundSnapMaxSpeed;
+    // 점프대 끝에서는 바닥에 붙이지 않고 그대로 날려 보낸다.
+    const snapping = wasGrounded && !launching && !ropeTaut && speed <= s.groundSnapMaxSpeed;
     const reach = snapping ? s.groundSnap : s.groundProbe;
     const hit = this.collider.sweep(center, vec3(0, -reach, 0));
     if (!hit || !this.isWalkable(hit)) return center;
@@ -279,6 +322,18 @@ export class Player {
     return addScaled(center, UP, -Math.max(0, distance - s.skin / hit.normal.y));
   }
 
+  /** 벽과 나란히 달리면 이동 중에 부딪히지 않으므로, 벽이 계속 옆에 있는지 따로 살핀다. */
+  private probeRunningWall(center: Vec3): SweepHit[] {
+    const { running } = this.wallRun;
+    if (!running) return [];
+    const hit = this.collider.sweep(center, scale(running.normal, -config.wall.stickDistance));
+    return hit ? [hit] : [];
+  }
+
+  private isOnLaunchRamp(): boolean {
+    return this.ground !== null && isRamp(this.ground) && this.ground.ramp === 'launch';
+  }
+
   private isWalkable(hit: SweepHit): boolean {
     return hit.normal.y >= cosDeg(this.settings.maxWalkableSlopeDeg);
   }
@@ -287,7 +342,7 @@ export class Player {
     this.grounded = true;
     if (!wasGrounded) this.ticksOnGround = 0;
     this.groundNormal = hit.onFace ? hit.normal : UP;
-    this.onLaunchRamp = hit.launch;
+    this.ground = hit.onFace ? hit.shape : null;
     this.velocity = projectOnPlane(this.velocity, this.groundNormal);
   }
 

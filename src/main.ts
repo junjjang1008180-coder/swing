@@ -1,5 +1,6 @@
 import './style.css';
 import { config } from './config';
+import { Session } from './game/session';
 import { Controls } from './input/controls';
 import { Look } from './input/look';
 import { setupPointerLock } from './input/pointerLock';
@@ -8,11 +9,15 @@ import { FixedStepper } from './physics/fixedStepper';
 import { findHook, type Hand } from './physics/hookAim';
 import { Player } from './physics/player';
 import { addScaled, vec3, type Vec3 } from './physics/vec3';
+import { CameraRig } from './render/cameraRig';
 import { View } from './render/view';
+import { CourseHud } from './ui/courseHud';
 import { Crosshair } from './ui/crosshair';
 import { DebugStats } from './ui/debugStats';
 import { PauseMenu } from './ui/pauseMenu';
 import { Speedometer } from './ui/speedometer';
+import { Tuning } from './ui/tuning';
+import { TuningPanel } from './ui/tuningPanel';
 import { sceneFromUrl, sceneLinks } from './world/scenes';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -33,7 +38,12 @@ async function start(): Promise<void> {
   const crosshair = new Crosshair(element('crosshair'));
   const controls = new Controls(window);
   const look = new Look(config.view.mouseSensitivity, config.view.maxPitchDeg);
+  const rig = new CameraRig(collision, config.thirdPerson);
   const player = new Player(collision, config.player, config.options, scene.spawn);
+  const session = new Session(scene, player);
+  const courseHud = new CourseHud(element('course'));
+  // 수치를 바꾸면 이전 기록과 비교할 수 없으므로 최고 기록을 지운다.
+  new TuningPanel(element('tuning'), new Tuning(config), () => session.run?.clearBest());
   const stepper = new FixedStepper(config.physics.hz, config.physics.maxFrameTime);
 
   let paused = true;
@@ -51,19 +61,27 @@ async function start(): Promise<void> {
     onError: () => menu.show('포인터를 잠그지 못했습니다. 잠시 후 다시 클릭하세요'),
   });
 
+  const eyeAt = (feet: Vec3) => addScaled(feet, vec3(0, 1, 0), config.player.eyeHeight);
+  const aimFrom = (eye: Vec3) => rig.aim(eye, look.yaw, look.pitch, config.rope.maxLength);
+
   const advance = (frameTime: number) => {
+    if (controls.consumePress('KeyR')) {
+      session.restart();
+      look.reset();
+      steppedYaw = look.yaw;
+    }
     // 한 프레임에 여러 번 계산할 때 시선 회전을 나눠 넣어, 화면 주사율에 따른 가속 차이를 줄인다.
     const fromYaw = steppedYaw;
     alpha = stepper.advance(frameTime, (dt, progress) => {
       steppedYaw = fromYaw + (look.yaw - fromYaw) * progress;
-      player.step(
+      session.step(
         {
           forward: controls.forward,
           right: controls.right,
           yaw: steppedYaw,
-          jumpPressed: controls.consumeJump(),
+          jumpPressed: controls.consumePress('Space'),
           jumpHeld: controls.jumpHeld,
-          aim: { yaw: look.yaw, pitch: look.pitch },
+          aim: aimFrom(eyeAt(player.position)),
           hooks: controls.hooks,
           reel: controls.reel,
         },
@@ -72,10 +90,9 @@ async function start(): Promise<void> {
     });
   };
 
-  const updateCrosshair = (feet: Vec3) => {
-    const eye = addScaled(feet, vec3(0, 1, 0), config.player.eyeHeight);
-    const target = (hand: Hand) =>
-      findHook(collision, eye, look.yaw, look.pitch, hand, config.rope);
+  const updateCrosshair = (eye: Vec3) => {
+    const { yaw, pitch } = aimFrom(eye);
+    const target = (hand: Hand) => findHook(collision, eye, yaw, pitch, hand, config.rope);
     crosshair.update(target('left'), target('right'));
   };
 
@@ -84,10 +101,30 @@ async function start(): Promise<void> {
     const frameTime = (now - last) / 1000;
     last = now;
     if (!paused) advance(frameTime);
+    if (controls.consumePress('KeyV')) config.options.thirdPerson = !config.options.thirdPerson;
+
+    const { thirdPerson } = config.options;
+    const { yaw, pitch } = look;
     const feet = player.interpolatedPosition(alpha);
-    view.render(feet, look.yaw, look.pitch, player.ropes);
-    updateCrosshair(feet);
+    const eye = eyeAt(feet);
+    rig.update(eye, yaw, pitch, thirdPerson, frameTime);
+    view.render(
+      {
+        camera: rig.position,
+        yaw,
+        pitch,
+        thirdPerson,
+        feet,
+        velocity: player.velocity,
+        grounded: player.grounded,
+        wallNormal: player.wallNormal,
+        ropes: player.ropes,
+      },
+      paused ? 0 : frameTime,
+    );
+    updateCrosshair(eye);
     speedometer.update(player.velocity, player.lastBhop, paused ? 0 : frameTime);
+    if (session.run) courseHud.update(session.run);
     stats.update(frameTime, view.drawCalls);
     requestAnimationFrame(frame);
   };

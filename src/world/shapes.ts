@@ -4,6 +4,8 @@ import { addScaled, cross, dot, length, scale, vec3, type Vec3 } from '../physic
 export interface BoxShape {
   base: Vec3;
   size: Vec3;
+  /** 닿으면 마지막 옥상에서 부활하는 도로인지 */
+  road?: boolean;
 }
 
 export type RampKind = 'gentle' | 'surf' | 'launch' | 'wall';
@@ -18,8 +20,28 @@ export type Shape = BoxShape | RampShape;
 
 export const isRamp = (shape: Shape): shape is RampShape => 'ramp' in shape;
 
+/** 축에 나란한 상자 모양의 구역 */
+export interface Zone {
+  min: Vec3;
+  max: Vec3;
+}
+
+export interface Course {
+  start: Zone;
+  finish: Zone;
+}
+
+/** 옥상 바닥에 그리는 길 안내 화살표 */
+export interface Arrow {
+  at: Vec3;
+  yaw: number;
+  route: 'safe' | 'fast';
+}
+
 export interface Scene {
   spawn: Vec3;
+  course?: Course;
+  arrows?: readonly Arrow[];
   /** 원점을 중심으로 거리 눈금을 그릴 바닥의 크기 */
   floor: { width: number; length: number };
   shapes: readonly Shape[];

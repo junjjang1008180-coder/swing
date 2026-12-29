@@ -49,7 +49,7 @@ interface Surface {
   normals: readonly Vec3[];
   /** 이웃 조각과 맞닿아 가려진 면의 법선. 플레이어가 실제로 닿을 수 없다. */
   hidden: readonly Vec3[];
-  launch: boolean;
+  shape: Shape;
 }
 
 /**
@@ -88,8 +88,7 @@ export interface SweepHit {
   normal: Vec3;
   /** 모서리가 아니라 평평한 면에 닿았는지 */
   onFace: boolean;
-  /** 점프대인지. 달려 올라갈 때 마찰을 적용하지 않는다. */
-  launch: boolean;
+  shape: Shape;
 }
 
 /** 플레이어 이동이 필요로 하는 충돌 검사. 위치는 모두 캡슐 중심이다. */
@@ -164,8 +163,13 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
       fraction: hit.time_of_impact,
       normal: face ?? raw,
       onFace: face !== undefined,
-      launch: surface.launch,
+      shape: surface.shape,
     };
+  }
+
+  sweepSphere(from: Vec3, motion: Vec3, radius: number): number {
+    const ball = new RAPIER.Ball(radius);
+    return this.world.castShape(from, NO_ROTATION, motion, ball, 0, 1, true)?.time_of_impact ?? 1;
   }
 
   separate(center: Vec3, gap: number): Vec3 {
@@ -188,7 +192,8 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
     return result;
   }
 
-  private addBox({ base, size }: BoxShape): void {
+  private addBox(box: BoxShape): void {
+    const { base, size } = box;
     for (const x of splitSpan(base.x, size.x)) {
       for (const y of splitSpan(base.y + size.y / 2, size.y)) {
         for (const z of splitSpan(base.z, size.z)) {
@@ -204,7 +209,7 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
             hidden: BOX_NORMALS.filter(
               (n) => x.isHidden(n.x) || y.isHidden(n.y) || z.isHidden(n.z),
             ),
-            launch: false,
+            shape: box,
           });
         }
       }
@@ -226,7 +231,7 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
     this.surfaces.set(collider.handle, {
       normals,
       hidden,
-      launch: ramp.ramp === 'launch',
+      shape: ramp,
     });
   }
 }

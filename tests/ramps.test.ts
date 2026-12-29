@@ -70,8 +70,8 @@ describe('완만한 경사 20도', () => {
   it('올라갈 때는 달리기 속도, 내려갈 때는 더 빨라진다', async () => {
     const up = await playerIn(ramp, onRamp(5));
     run(up, 240, { forward: 1 });
-    expect(speedOf(up)).toBeGreaterThan(7.8);
-    expect(speedOf(up)).toBeLessThan(8.2);
+    expect(speedOf(up)).toBeGreaterThan(config.player.runSpeed * 0.98);
+    expect(speedOf(up)).toBeLessThan(config.player.runSpeed * 1.02);
     const down = await playerIn(ramp, onRamp(35));
     run(down, 240, { forward: -1 });
     expect(speedOf(down)).toBeGreaterThan(14);
@@ -140,7 +140,7 @@ describe('서핑 경사 50도', () => {
 });
 
 describe('점프대', () => {
-  it.each([12, 25, 45])('%im/s로 달려 올라가면 속도의 95퍼센트 넘게 유지하며 떠오른다', async (speed) => {
+  it.each([config.player.runSpeed, 25, 45])('%im/s로 달려 올라가면 속도의 95퍼센트 넘게 유지하며 떠오른다', async (speed) => {
     const player = await playerIn(
       [floor, ...launchRamp(origin, { length: 14, width: 10 })],
       vec3(0, 0.02, 1),
