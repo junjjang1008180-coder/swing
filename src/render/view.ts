@@ -19,6 +19,7 @@ import { ChunkView } from './chunkView';
 import { CollectibleView } from './collectibleView';
 import { RopeView } from './ropeView';
 import { ScreenShake } from './screenShake';
+import { feltSpeed, speedFov } from './speedFeel';
 import { lineStrength, SpeedLines } from './speedLines';
 
 /** 고스트가 이보다 가까우면 시야를 가리므로 숨긴다(m). */
@@ -174,7 +175,7 @@ export class View {
       this.applyQuality();
       this.warmUp();
     }
-    this.updateLens(yaw, { speed: length(velocity), wallNormal }, frameTime);
+    this.updateLens(yaw, { speed: feltSpeed(velocity), wallNormal }, frameTime);
     this.camera.position.set(camera.x, camera.y, camera.z);
     this.shake.update(frameTime);
     this.camera.rotation.set(pitch + this.shake.pitch, yaw, this.roll + this.shake.roll);
@@ -221,16 +222,13 @@ export class View {
     { speed, wallNormal }: { speed: number; wallNormal: Vec3 | null },
     frameTime: number,
   ): void {
-    const { fastFovExtraDeg, fastFovSpeed, wallTiltDeg, smoothing } = config.view;
+    const { wallTiltDeg, smoothing } = config.view;
     const blend = 1 - Math.exp(-smoothing * frameTime);
 
-    const { runSpeed } = config.player;
-    const fast = Math.min(1, Math.max(0, (speed - runSpeed) / (fastFovSpeed - runSpeed)));
     // 설정에서 바꾼 시야각은 멈춰 있는 동안에도 바로 보여준다.
     this.camera.fov += config.options.fov - this.baseFov;
     this.baseFov = config.options.fov;
-    const fov = config.options.fov + fastFovExtraDeg * fast;
-    this.camera.fov += (fov - this.camera.fov) * blend;
+    this.camera.fov += (speedFov(config.options.fov, speed) - this.camera.fov) * blend;
     this.camera.updateProjectionMatrix();
 
     // 벽이 오른쪽에 있으면 법선은 왼쪽을 향한다(-1).

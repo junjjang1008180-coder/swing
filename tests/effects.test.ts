@@ -6,6 +6,7 @@ import { SaveStore } from '../src/game/saveStore';
 import { CollisionWorld } from '../src/physics/collisionWorld';
 import { NO_INPUT, Player, type PlayerInput } from '../src/physics/player';
 import { vec3, type Vec3 } from '../src/physics/vec3';
+import { feltSpeed, speedFov } from '../src/render/speedFeel';
 import { lineStrength } from '../src/render/speedLines';
 import { ScreenShake } from '../src/render/screenShake';
 
@@ -104,6 +105,8 @@ describe('세기', () => {
       expect(level.cutoff).toBeGreaterThan(levels[i]!.cutoff);
     }
     expect(windLevel(60).gain).toBeLessThanOrEqual(1);
+    // 버니합으로 20m/s가 되면 달릴 때보다 훨씬 크게 들린다.
+    expect(windLevel(20).gain).toBeGreaterThan(windLevel(config.player.runSpeed).gain * 3);
   });
 
   it('작은 착지는 조용하고, 센 착지는 크되 한도를 넘지 않는다', () => {
@@ -115,10 +118,35 @@ describe('세기', () => {
   it('속도선은 달리기 속도에서는 없고, 바라보는 쪽으로 빠르게 갈 때만 보인다', () => {
     const forward = (speed: number) => lineStrength(vec3(0, 0, -speed), 0, 0);
     expect(forward(config.player.runSpeed)).toBe(0);
-    expect(forward(20)).toBeGreaterThan(0);
+    expect(forward(20)).toBeGreaterThan(0.4);
+    // 달리며 보통 점프를 하는 동안에는 깜빡이지 않는다.
+    expect(lineStrength(vec3(0, -config.player.jumpSpeed, -config.player.runSpeed), 0, 0)).toBe(0);
     expect(forward(30)).toBeGreaterThan(forward(20));
     expect(forward(100)).toBe(1);
     expect(lineStrength(vec3(0, 0, 30), 0, 0)).toBe(0);
+  });
+});
+
+describe('속도에 따른 시야각', () => {
+  const { runSpeed, jumpSpeed } = config.player;
+
+  it('보통 점프로 오르내리는 것은 빠르기로 치지 않아 시야가 출렁이지 않는다', () => {
+    for (const y of [jumpSpeed, 0, -jumpSpeed]) expect(feltSpeed(vec3(0, y, -runSpeed))).toBeCloseTo(runSpeed);
+    expect(feltSpeed(vec3(0, -40, 0))).toBeGreaterThan(20);
+  });
+
+  it('달리기까지는 그대로이고, 버니합 두세 번부터 눈에 띄게 넓어진다', () => {
+    expect(speedFov(90, runSpeed)).toBe(90);
+    expect(speedFov(90, 15.5)).toBeGreaterThan(97);
+    expect(speedFov(90, 20)).toBeGreaterThan(102);
+    expect(speedFov(90, 30)).toBeGreaterThan(speedFov(90, 20) + 8);
+  });
+
+  it('시야각을 넓게 설정해도 화면이 심하게 휘지 않게 한도를 둔다', () => {
+    for (const base of [70, 90, 110]) {
+      expect(speedFov(base, 60)).toBeGreaterThan(base);
+      expect(speedFov(base, 60)).toBeLessThanOrEqual(config.view.maxFov);
+    }
   });
 });
 

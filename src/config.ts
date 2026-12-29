@@ -199,8 +199,12 @@ export const config = {
   },
   view: {
     /** 빨라질 때 설정한 시야각에서 더 넓어지는 각도와, 가장 넓어지는 속도(m/s) */
-    fastFovExtraDeg: 20,
-    fastFovSpeed: 35,
+    fastFovExtraDeg: 27,
+    fastFovSpeed: 30,
+    /** 1보다 작을수록 조금만 빨라져도 많이 넓어진다. */
+    fastFovCurve: 0.8,
+    /** 아무리 빨라도 이보다 넓어지지 않는다(도). 더 넓으면 화면 가장자리가 심하게 휜다. */
+    maxFov: 120,
     /** 벽을 달릴 때 화면이 기우는 각도 */
     wallTiltDeg: 6,
     /** 시야각과 기울기가 따라가는 빠르기(1/초) */
@@ -252,7 +256,16 @@ export const config = {
     step: 20,
   },
   /** 화면 가장자리의 속도선. 속도는 m/s */
-  speedLines: { fromSpeed: 14, fullSpeed: 36, opacity: 0.4 },
+  speedLines: {
+    fromSpeed: 12,
+    fullSpeed: 28,
+    opacity: 0.7,
+    /** 선이 시작되는 자리(가운데 0, 화면 모서리 1). 빠를수록 slowReach에서 fastReach까지 안으로 들어온다. */
+    slowReach: 0.5,
+    fastReach: 0.3,
+    /** 가장 빠를 때 선이 지나가는 빠르기가 몇 배 더해지는지 */
+    rush: 2.5,
+  },
   /** 센 착지의 화면 흔들림. 충격은 바닥에 부딪혀 잃은 속도(m/s)다. */
   shake: {
     /** 제자리 점프는 10, 5m 높이에서 떨어지면 13쯤이다. */
@@ -267,7 +280,7 @@ export const config = {
     effectsGain: 1.1,
     reelGain: 0.22,
     /** 바람이 들리기 시작하는 속도, 가장 커지는 속도(m/s), 소리의 밝기(Hz) */
-    wind: { gain: 0.55, fromSpeed: 7, fullSpeed: 45, lowCutoff: 260, highCutoff: 2600 },
+    wind: { gain: 0.65, fromSpeed: 8, fullSpeed: 38, lowCutoff: 260, highCutoff: 3800 },
     /** 이보다 약한 착지는 소리가 없고, 이 충격에서 가장 크다(m/s). */
     land: { quietImpact: 2, loudImpact: 30 },
   },
