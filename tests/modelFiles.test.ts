@@ -11,7 +11,7 @@ const files = import.meta.glob<string>('../public/models/*.glb', {
 interface Gltf {
   nodes: { name: string; mesh?: number; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
   meshes: { primitives: { attributes: Record<string, number>; indices?: number }[] }[];
-  accessors: { count: number; min?: number[]; max?: number[] }[];
+  accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; min?: number[]; max?: number[] }[];
   materials?: unknown[];
   images?: { bufferView: number; mimeType: string }[];
   bufferViews: { byteOffset?: number; byteLength: number }[];
@@ -23,6 +23,26 @@ function read(dataUrl: string): { json: Gltf; binary: Uint8Array } {
   const length = new DataView(bytes.buffer).getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length))) as Gltf;
   return { json, binary: bytes.subarray(28 + length) };
+}
+
+/** 물체의 삼각형마다 세 꼭짓점의 좌표 */
+function triangles({ json, binary }: ReturnType<typeof read>, mesh: number): number[][][] {
+  const view = (index: number) => {
+    const { bufferView, byteOffset = 0 } = json.accessors[index]!;
+    const start = (json.bufferViews[bufferView]!.byteOffset ?? 0) + byteOffset;
+    return new DataView(binary.buffer, binary.byteOffset + start);
+  };
+  return json.meshes[mesh]!.primitives.flatMap(({ attributes, indices }) => {
+    const points = view(attributes.POSITION!);
+    const order = view(indices!);
+    const { count, componentType } = json.accessors[indices!]!;
+    const wide = componentType === 5125;
+    const corner = (i: number) => {
+      const at = wide ? order.getUint32(i * 4, true) : order.getUint16(i * 2, true);
+      return [0, 4, 8].map((offset) => points.getFloat32(at * 12 + offset, true));
+    };
+    return Array.from({ length: count / 3 }, (_, i) => [0, 1, 2].map((k) => corner(i * 3 + k)));
+  });
 }
 
 /** PNG나 JPEG의 너비와 높이 */
@@ -37,7 +57,8 @@ function imageSize(data: Uint8Array): [number, number] {
 }
 
 describe.each(Object.entries(files))('%s', (path, dataUrl) => {
-  const { json, binary } = read(dataUrl);
+  const file = read(dataUrl);
+  const { json, binary } = file;
   const name = path.split('/').at(-1)!.replace('.glb', '');
   const kind = buildingKinds.find((item) => item.name === name);
   const primitives = json.meshes.flatMap((mesh) => mesh.primitives);
@@ -56,6 +77,20 @@ describe.each(Object.entries(files))('%s', (path, dataUrl) => {
       expect(min[axis]).toBeCloseTo(want.min[axis]!, 2);
       expect(max[axis]).toBeCloseTo(want.max[axis]!, 2);
     }
+  });
+
+  it('밟는 윗면이 표의 높이에 빈틈도 겹침도 없이 깔려 있다', () => {
+    const { size } = kind!;
+    const bodies = json.nodes.filter((node) => node.mesh !== undefined && !/^deco/i.test(node.name));
+    // 위를 보는 삼각형의 넓이. 겹치면 깜빡이고, 비면 뚫려 보인다.
+    const area = bodies
+      .flatMap((node) => triangles(file, node.mesh!))
+      .filter((corners) => corners.every((corner) => Math.abs(corner[1]! - size.y) < 0.001))
+      .reduce((sum, [a, b, c]) => {
+        const up = (b![2]! - a![2]!) * (c![0]! - a![0]!) - (b![0]! - a![0]!) * (c![2]! - a![2]!);
+        return sum + Math.max(0, up / 2);
+      }, 0);
+    expect(area / (size.x * size.z)).toBeCloseTo(1, 3);
   });
 
   it('위치, 회전, 크기 변환이 적용되어 있고 압축 확장을 쓰지 않는다', () => {

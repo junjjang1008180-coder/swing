@@ -1,6 +1,7 @@
 """건물 모델을 만드는 공용 도구: 텍스처, 도형, 장면, 내보내기.
 
-블렌더 안에서 쓰는 법(homes.py, offices.py, towers.py, antenna.py가 모두 같다):
+블렌더 안에서 쓰는 법(homes.py, offices.py, towers.py, sites.py, antenna.py,
+cranes.py가 모두 같다):
 
     import sys; sys.path.insert(0, "<이 폴더>")
     import homes
@@ -166,6 +167,22 @@ class Builder:
         item = bpy.data.objects.new(name, mesh)
         scene.collection.objects.link(item)
         return item
+
+
+def beam(body, at, start, end, width, name, depth, lift=0.0, upper=True):
+    """한 면 위의 두 점 (u, v)를 잇는 납작한 철골. 뒷면은 만들지 않는다.
+
+    at(u, 안쪽 깊이, v)는 그 면의 자리를 알려 준다. 바깥 면은 lift만큼, 옆면은 depth까지 들어간다.
+    upper가 거짓이면 위쪽 옆면을 뺀다. 바닥과 같은 높이에서 겹쳐 깜빡이는 것을 막는다.
+    """
+    (u0, v0), (u1, v1) = start, end
+    length = np.hypot(u1 - u0, v1 - v0)
+    along = ((u1 - u0) / length, (v1 - v0) / length)
+    du, dv = -along[1] * width / 2, along[0] * width / 2
+    front = [(u0 - du, v0 - dv), (u1 - du, v1 - dv), (u1 + du, v1 + dv), (u0 + du, v0 + dv)]
+    body.patch([at(u, lift, v) for u, v in front], name)
+    for (ua, va), (ub, vb) in ((front[0], front[1]), (front[2], front[3]))[: 2 if upper else 1]:
+        body.patch([at(ua, depth, va), at(ub, depth, vb), at(ub, lift, vb), at(ua, lift, va)], name)
 
 
 def finish(name, body, deco, materials):
