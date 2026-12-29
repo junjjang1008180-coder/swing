@@ -298,6 +298,8 @@ export const config = {
   hud: {
     /** 버니합 증감 표시 시간 */
     bhopGainTime: 1,
+    /** 속도계 숫자를 실제 km/h보다 몇 배로 크게 보여 줄지. 움직임에는 영향이 없다. */
+    speedExaggeration: 2,
     /** 이 속도(m/s)에서 숫자가 가장 붉어진다. */
     hotSpeed: 33,
   },

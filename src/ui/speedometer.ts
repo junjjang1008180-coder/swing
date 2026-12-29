@@ -8,12 +8,13 @@ export function speedColor(speed: number, hotSpeed: number): string {
   return `hsl(${Math.round(60 - 55 * t)} 100% ${Math.round(100 - 42 * Math.min(1, t * 1.6))}%)`;
 }
 
-/** 조금씩 느는 것도 보이게 소수점 한 자리까지 적는다. 단위는 m/s다. */
-export const formatSpeed = (metersPerSecond: number): string => metersPerSecond.toFixed(1);
+/** km/h로 바꾼 뒤 exaggeration배로 키워 적는다. 보이는 숫자만 크고 실제 속도는 그대로다. */
+export const formatSpeed = (metersPerSecond: number, exaggeration: number): string =>
+  `${Math.round(metersPerSecond * 3.6 * exaggeration)}`;
 
-export function formatGain(gain: number): string {
-  const text = formatSpeed(Math.abs(gain));
-  return gain < 0 && text !== '0.0' ? `-${text}` : `+${text}`;
+export function formatGain(gain: number, exaggeration: number): string {
+  const text = formatSpeed(Math.abs(gain), exaggeration);
+  return gain < 0 && text !== '0' ? `-${text}` : `+${text}`;
 }
 
 /** 현재 속도, 최고 속도, 버니합 증감을 표시한다. */
@@ -45,15 +46,15 @@ export class Speedometer {
     const { showTotalSpeed } = this.options;
     const speed = showTotalSpeed ? total : horizontal;
     const best = showTotalSpeed ? this.best.total : this.best.horizontal;
-    this.speedText.textContent = formatSpeed(speed);
+    this.speedText.textContent = formatSpeed(speed, this.settings.speedExaggeration);
     this.speedText.style.color = speedColor(speed, this.settings.hotSpeed);
-    this.bestText.textContent = `m/s\n최고 ${formatSpeed(best)}`;
+    this.bestText.textContent = `km/h\n최고 ${formatSpeed(best, this.settings.speedExaggeration)}`;
 
     this.gainTimeLeft -= frameTime;
     if (bhop && bhop.count !== this.shownBhop) {
       this.shownBhop = bhop.count;
       this.gainTimeLeft = this.settings.bhopGainTime;
-      this.gainText.textContent = formatGain(bhop.gain);
+      this.gainText.textContent = formatGain(bhop.gain, this.settings.speedExaggeration);
       this.gainText.classList.toggle('loss', this.gainText.textContent.startsWith('-'));
     }
     this.gainText.hidden = this.gainTimeLeft <= 0;
