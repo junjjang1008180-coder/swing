@@ -38,6 +38,12 @@ export const config = {
     maxLength: 60,
     minLength: 4,
     reelSpeed: 12,
+    /** 감는 속도가 붙는 빠르기(m/s²). 갑자기 튀지 않게 한다. */
+    reelAccel: 60,
+    /** 화면 중앙이 빗나갔을 때 손 쪽으로 더 찾는 각도 */
+    assistDeg: 15,
+    /** 조금 일찍 눌렀을 때 계속 걸 곳을 찾는 시간 */
+    hookBuffer: 0.15,
   },
   view: {
     fovDeg: 90,

@@ -13,7 +13,8 @@ body {
 
 #stats,
 #menu,
-#hud {
+#hud,
+#crosshair {
   position: fixed;
   pointer-events: none;
   color: #fff;
@@ -108,4 +109,61 @@ body {
 
 #hud .gain.loss {
   color: #ff6b6b;
+}
+
+#crosshair {
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 90%));
+}
+
+#crosshair span {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+#crosshair .dot {
+  inset: 11px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+#crosshair .left,
+#crosshair .right {
+  top: 0;
+  width: 13px;
+  height: 26px;
+  border: 3px solid;
+  opacity: 0;
+}
+
+#crosshair .left {
+  left: 0;
+  border-right: 0;
+  border-radius: 13px 0 0 13px;
+  color: #ffd23c;
+}
+
+#crosshair .right {
+  right: 0;
+  border-left: 0;
+  border-radius: 0 13px 13px 0;
+  color: #39d4ff;
+}
+
+#crosshair.can-left .left,
+#crosshair.can-right .right {
+  opacity: 0.65;
+}
+
+#crosshair.direct .left,
+#crosshair.direct .right {
+  opacity: 1;
+}
+
+#crosshair.direct .dot {
+  inset: 9px;
 }

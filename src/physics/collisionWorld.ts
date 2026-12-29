@@ -8,6 +8,7 @@ import {
   type RampShape,
   type Shape,
 } from '../world/shapes';
+import type { SurfaceHit, SurfaceRaycaster } from './hookAim';
 import { addScaled, dot, length, scale, vec3, type Vec3 } from './vec3';
 
 const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
@@ -99,7 +100,7 @@ export interface CapsuleCollider {
 }
 
 /** Rapier를 충돌 검사용으로만 감싼다. 강체는 만들지 않는다. */
-export class CollisionWorld implements CapsuleCollider {
+export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
   private readonly world: RAPIER.World;
   private readonly capsule: RAPIER.Capsule;
   private readonly halfSegment: number;
@@ -140,8 +141,15 @@ export class CollisionWorld implements CapsuleCollider {
 
   /** 맞은 면까지의 거리. 없으면 null. direction은 길이 1이어야 한다. */
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): number | null {
-    const hit = this.world.castRay(new RAPIER.Ray(origin, direction), maxDistance, true);
-    return hit ? hit.timeOfImpact : null;
+    return this.raycastSurface(origin, direction, maxDistance)?.distance ?? null;
+  }
+
+  raycastSurface(origin: Vec3, direction: Vec3, maxDistance: number): SurfaceHit | null {
+    const ray = new RAPIER.Ray(origin, direction);
+    const hit = this.world.castRayAndGetNormal(ray, maxDistance, true);
+    if (!hit) return null;
+    const { x, y, z } = hit.normal;
+    return { distance: hit.timeOfImpact, normal: vec3(x, y, z) };
   }
 
   sweep(center: Vec3, motion: Vec3): SweepHit | null {

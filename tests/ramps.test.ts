@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { CollisionWorld } from '../src/physics/collisionWorld';
-import { Player, type PlayerInput } from '../src/physics/player';
+import { NO_INPUT, Player, type PlayerInput } from '../src/physics/player';
 import { addScaled, length, vec3, type Vec3 } from '../src/physics/vec3';
 import { rampPractice } from '../src/world/rampPractice';
 import { gentleRamp, launchRamp, surfRamp, wallCorner, wallRamp } from '../src/world/ramps';
 import { rampFaces, type Shape } from '../src/world/shapes';
 
 const DT = 1 / config.physics.hz;
-const IDLE: PlayerInput = { forward: 0, right: 0, yaw: 0, jumpPressed: false, jumpHeld: false };
+const IDLE = NO_INPUT;
 const floor: Shape = { base: vec3(0, -1, 0), size: vec3(400, 1, 400) };
 const origin = { at: vec3(0, 0, 0) };
 

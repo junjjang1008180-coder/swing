@@ -1,4 +1,4 @@
-import type { config } from '../config';
+import { config } from '../config';
 import {
   airAccelerate,
   applyFriction,
@@ -6,6 +6,8 @@ import {
   wishDirection,
 } from './acceleration';
 import type { CapsuleCollider, SweepHit } from './collisionWorld';
+import { findHook, type Hand, type SurfaceRaycaster } from './hookAim';
+import { reelRopes, Rope, solveRopes } from './rope';
 import { slideMove } from './slideMove';
 import {
   addScaled,
@@ -29,7 +31,23 @@ export interface PlayerInput {
   /** 이번 스텝에 점프 키를 새로 눌렀는지 */
   jumpPressed: boolean;
   jumpHeld: boolean;
+  /** 갈고리를 조준하는 시선 */
+  aim: { yaw: number; pitch: number };
+  /** 갈고리 버튼을 누르고 있는지 */
+  hooks: Record<Hand, boolean>;
+  reel: boolean;
 }
+
+export const NO_INPUT: Readonly<PlayerInput> = {
+  forward: 0,
+  right: 0,
+  yaw: 0,
+  jumpPressed: false,
+  jumpHeld: false,
+  aim: { yaw: 0, pitch: 0 },
+  hooks: { left: false, right: false },
+  reel: false,
+};
 
 export interface BhopResult {
   /** 몇 번째 성공인지. 새 성공을 구별하는 데 쓴다. */
@@ -40,6 +58,8 @@ export interface BhopResult {
 
 type PlayerConfig = typeof config.player;
 
+const HANDS: readonly Hand[] = ['left', 'right'];
+
 const UP = vec3(0, 1, 0);
 const cosDeg = (deg: number) => Math.cos((deg * Math.PI) / 180);
 
@@ -48,6 +68,7 @@ export class Player {
   velocity: Vec3 = vec3(0, 0, 0);
   grounded = false;
   lastBhop: BhopResult | null = null;
+  readonly ropes: Record<Hand, Rope | null> = { left: null, right: null };
 
   /** 밟고 있는 면. grounded일 때만 의미가 있다. */
   private groundNormal: Vec3 = UP;
@@ -57,12 +78,14 @@ export class Player {
   private ticksOnGround = Infinity;
   private ticksSinceJumpPress = Infinity;
   private lastJumpSpeed: number | null = null;
+  private readonly ticksHooking: Record<Hand, number> = { left: 0, right: 0 };
 
   constructor(
-    private readonly collider: CapsuleCollider,
+    private readonly collider: CapsuleCollider & SurfaceRaycaster,
     private readonly settings: PlayerConfig,
     private readonly options: { autoJump: boolean },
     spawn: Vec3,
+    private readonly ropeSettings: typeof config.rope = config.rope,
   ) {
     this.previous = { ...spawn };
     this.current = { ...spawn };
@@ -82,6 +105,7 @@ export class Player {
     const wishDir = wishDirection(input.forward, input.right, input.yaw);
 
     this.previous = this.current;
+    this.updateHooks(input, dt);
     this.ticksSinceJumpPress = input.jumpPressed ? 0 : this.ticksSinceJumpPress + 1;
 
     if (this.grounded) {
@@ -108,6 +132,9 @@ export class Player {
           dt,
         );
       }
+    }
+    const energy = this.energyAt(this.current);
+    if (airborne) {
       // 중력을 이동 앞뒤로 반씩 나눠 적용해 점프 높이를 정확하게 한다.
       this.velocity.y -= (s.gravity * dt) / 2;
     }
@@ -119,9 +146,62 @@ export class Player {
     this.velocity = { ...moved.velocity };
     if (airborne) this.velocity.y -= (s.gravity * dt) / 2;
 
-    const center = this.findGround(moved.center, moved.contacts);
+    const ropes = this.activeRopes();
+    const wasTaut = ropes.some((rope) => rope.taut);
+    if (ropes.length > 0) {
+      const solved = solveRopes(this.collider, start, moved.center, this.velocity, ropes, dt, s.skin);
+      moved.center = solved.center;
+      this.velocity = solved.velocity;
+    }
+    const taut = ropes.some((rope) => rope.taut);
+    if (airborne && taut && !input.reel) {
+      const steady = wasTaut && ropes.length === 1 && moved.contacts.length === 0;
+      this.keepEnergy(energy, addScaled(moved.center, UP, -halfHeight), steady);
+    }
+
+    const center = this.findGround(moved.center, moved.contacts, taut);
     this.current = addScaled(center, UP, -halfHeight);
     this.limitSpeed();
+  }
+
+  private activeRopes(): Rope[] {
+    return HANDS.flatMap((hand) => this.ropes[hand] ?? []);
+  }
+
+  private updateHooks(input: PlayerInput, dt: number): void {
+    const rope = this.ropeSettings;
+    const center = addScaled(this.current, UP, this.settings.capsuleHeight / 2);
+    for (const hand of HANDS) {
+      if (!input.hooks[hand]) {
+        this.ropes[hand] = null;
+        this.ticksHooking[hand] = 0;
+        continue;
+      }
+      const searching = this.ticksHooking[hand]++ <= Math.round(rope.hookBuffer / dt);
+      if (!this.ropes[hand] && searching) {
+        const eye = addScaled(this.current, UP, this.settings.eyeHeight);
+        const target = findHook(this.collider, eye, input.aim.yaw, input.aim.pitch, hand, rope);
+        if (target) this.ropes[hand] = new Rope(target.point, center, rope.minLength);
+      }
+    }
+    reelRopes(this.activeRopes(), center, input.reel, rope, dt);
+  }
+
+  /** 단위 질량당 운동 에너지와 위치 에너지의 합 */
+  private energyAt(position: Vec3): number {
+    return dot(this.velocity, this.velocity) / 2 + this.settings.gravity * position.y;
+  }
+
+  /**
+   * 원을 짧은 직선으로 나눠 도는 계산 때문에 생기는 에너지 오차를 바로잡는다.
+   * 늘어난 에너지는 항상 없애고, 줄어든 에너지는 한 로프로 계속 흔들리는 중(steady)일 때만 되돌린다.
+   */
+  private keepEnergy(energy: number, position: Vec3, steady: boolean): void {
+    const speed = length(this.velocity);
+    if (speed < 1e-6) return;
+    const target = Math.sqrt(Math.max(0, 2 * (energy - this.settings.gravity * position.y)));
+    const most = steady ? 1.02 : 1;
+    this.velocity = scale(this.velocity, Math.min(most, target / speed));
   }
 
   private moveOnGround(wishDir: Vec3 | null, windowTicks: number, dt: number): void {
@@ -164,7 +244,7 @@ export class Player {
   }
 
   /** 걸을 수 있는 면을 찾아 착지시키고, 바닥에서 skin만큼 띄운 위치를 돌려준다. */
-  private findGround(center: Vec3, contacts: readonly SweepHit[]): Vec3 {
+  private findGround(center: Vec3, contacts: readonly SweepHit[], ropeTaut: boolean): Vec3 {
     const s = this.settings;
     const wasGrounded = this.grounded;
     this.grounded = false;
@@ -179,7 +259,7 @@ export class Player {
     }
 
     const speed = length(this.velocity);
-    const snapping = wasGrounded && speed <= s.groundSnapMaxSpeed;
+    const snapping = wasGrounded && !ropeTaut && speed <= s.groundSnapMaxSpeed;
     const reach = snapping ? s.groundSnap : s.groundProbe;
     const hit = this.collider.sweep(center, vec3(0, -reach, 0));
     if (!hit || !this.isWalkable(hit)) return center;
@@ -194,6 +274,8 @@ export class Player {
 
     this.standOn(hit, wasGrounded);
     if (snapping) this.velocity = scale(normalize(this.velocity), speed);
+    // 팽팽한 로프에 매달려 있으면 로프 길이를 넘지 않도록 내리지 않는다.
+    if (ropeTaut) return center;
     return addScaled(center, UP, -Math.max(0, distance - s.skin / hit.normal.y));
   }
 

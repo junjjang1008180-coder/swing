@@ -1,12 +1,15 @@
 import './style.css';
 import { config } from './config';
-import { Keyboard } from './input/keyboard';
+import { Controls } from './input/controls';
 import { Look } from './input/look';
 import { setupPointerLock } from './input/pointerLock';
 import { CollisionWorld } from './physics/collisionWorld';
 import { FixedStepper } from './physics/fixedStepper';
+import { findHook, type Hand } from './physics/hookAim';
 import { Player } from './physics/player';
+import { addScaled, vec3, type Vec3 } from './physics/vec3';
 import { View } from './render/view';
+import { Crosshair } from './ui/crosshair';
 import { DebugStats } from './ui/debugStats';
 import { PauseMenu } from './ui/pauseMenu';
 import { Speedometer } from './ui/speedometer';
@@ -27,7 +30,8 @@ async function start(): Promise<void> {
   const stats = new DebugStats(element('stats'));
   const speedometer = new Speedometer(element('hud'), config.hud, config.options);
   const menu = new PauseMenu(element('menu'), config.options, sceneLinks);
-  const keyboard = new Keyboard(window);
+  const crosshair = new Crosshair(element('crosshair'));
+  const controls = new Controls(window);
   const look = new Look(config.view.mouseSensitivity, config.view.maxPitchDeg);
   const player = new Player(collision, config.player, config.options, scene.spawn);
   const stepper = new FixedStepper(config.physics.hz, config.physics.maxFrameTime);
@@ -40,7 +44,7 @@ async function start(): Promise<void> {
     onMove: (dx, dy) => look.move(dx, dy),
     onChange: (locked) => {
       paused = !locked;
-      keyboard.setEnabled(locked);
+      controls.setEnabled(locked);
       if (locked) menu.hide();
       else menu.show('일시정지 - 클릭해서 계속');
     },
@@ -54,15 +58,25 @@ async function start(): Promise<void> {
       steppedYaw = fromYaw + (look.yaw - fromYaw) * progress;
       player.step(
         {
-          forward: keyboard.forward,
-          right: keyboard.right,
+          forward: controls.forward,
+          right: controls.right,
           yaw: steppedYaw,
-          jumpPressed: keyboard.consumeJump(),
-          jumpHeld: keyboard.jumpHeld,
+          jumpPressed: controls.consumeJump(),
+          jumpHeld: controls.jumpHeld,
+          aim: { yaw: look.yaw, pitch: look.pitch },
+          hooks: controls.hooks,
+          reel: controls.reel,
         },
         dt,
       );
     });
+  };
+
+  const updateCrosshair = (feet: Vec3) => {
+    const eye = addScaled(feet, vec3(0, 1, 0), config.player.eyeHeight);
+    const target = (hand: Hand) =>
+      findHook(collision, eye, look.yaw, look.pitch, hand, config.rope);
+    crosshair.update(target('left'), target('right'));
   };
 
   let last = performance.now();
@@ -70,7 +84,9 @@ async function start(): Promise<void> {
     const frameTime = (now - last) / 1000;
     last = now;
     if (!paused) advance(frameTime);
-    view.render(player.interpolatedPosition(alpha), look.yaw, look.pitch);
+    const feet = player.interpolatedPosition(alpha);
+    view.render(feet, look.yaw, look.pitch, player.ropes);
+    updateCrosshair(feet);
     speedometer.update(player.velocity, player.lastBhop, paused ? 0 : frameTime);
     stats.update(frameTime, view.drawCalls);
     requestAnimationFrame(frame);

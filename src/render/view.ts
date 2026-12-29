@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { config } from '../config';
+import type { Hand } from '../physics/hookAim';
+import type { Rope } from '../physics/rope';
 import type { Vec3 } from '../physics/vec3';
 import { isRamp, rampFaces, type RampKind, type RampShape, type Scene } from '../world/shapes';
+import { RopeView } from './ropeView';
 
 /** 경사로는 배경보다 눈에 띄게 한다. 파란 계열은 걸을 수 있고, 붉은 계열은 미끄러진다. */
 const RAMP_COLORS: Record<RampKind, number> = {
@@ -21,6 +24,11 @@ export class View {
     config.view.near,
     config.view.far,
   );
+
+  private readonly ropes = {
+    left: new RopeView(-1, 0xffd23c),
+    right: new RopeView(1, 0x39d4ff),
+  };
 
   constructor(canvas: HTMLCanvasElement, { shapes, floor }: Scene) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -47,6 +55,7 @@ export class View {
       floorLines(floor.width, floor.length, 10, 0xf0a040, 0.01),
     );
 
+    this.scene.add(this.ropes.left.object, this.ropes.right.object);
     this.camera.rotation.order = 'YXZ';
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -56,9 +65,11 @@ export class View {
     return this.renderer.info.render.calls;
   }
 
-  render(feet: Vec3, yaw: number, pitch: number): void {
+  render(feet: Vec3, yaw: number, pitch: number, ropes: Record<Hand, Rope | null>): void {
     this.camera.position.set(feet.x, feet.y + config.player.eyeHeight, feet.z);
     this.camera.rotation.set(pitch, yaw, 0);
+    this.ropes.left.update(this.camera, ropes.left);
+    this.ropes.right.update(this.camera, ropes.right);
     this.renderer.render(this.scene, this.camera);
   }
 
