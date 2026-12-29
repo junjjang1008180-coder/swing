@@ -42,8 +42,8 @@ export interface Scene {
   spawn: Vec3;
   course?: Course;
   arrows?: readonly Arrow[];
-  /** 원점을 중심으로 거리 눈금을 그릴 바닥의 크기 */
-  floor: { width: number; length: number };
+  /** 원점을 중심으로 거리 눈금을 그릴 바닥의 크기. 도로에는 눈금이 이미 있다. */
+  floor?: { width: number; length: number };
   shapes: readonly Shape[];
 }
 

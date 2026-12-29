@@ -106,11 +106,31 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
   private readonly radius: number;
   private readonly surfaces = new Map<number, Surface>();
 
-  private constructor(shapes: readonly Shape[], radius: number, height: number) {
+  private constructor(radius: number, height: number) {
     this.radius = radius;
     this.halfSegment = height / 2 - radius;
     this.capsule = new RAPIER.Capsule(this.halfSegment, radius);
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  }
+
+  static async create(
+    shapes: readonly Shape[],
+    capsule: { capsuleRadius: number; capsuleHeight: number },
+  ): Promise<CollisionWorld> {
+    await RAPIER.init();
+    const world = new CollisionWorld(capsule.capsuleRadius, capsule.capsuleHeight);
+    world.add(shapes);
+    world.refresh();
+    return world;
+  }
+
+  get colliderCount(): number {
+    return this.world.colliders.len();
+  }
+
+  /** 충돌체를 만들고, 그것들을 없애는 함수를 돌려준다. refresh를 불러야 검사에 반영된다. */
+  add(shapes: readonly Shape[]): () => void {
+    const added: RAPIER.Collider[] = [];
     const ramps = shapes.filter(isRamp).map((ramp) => ({ ramp, faces: rampFaces(ramp) }));
     const faceCounts = new Map<string, number>();
     for (const face of ramps.flatMap(({ faces }) => faces)) {
@@ -119,23 +139,26 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
     }
     for (const { ramp, faces } of ramps) {
       const hidden = faces.filter((face) => faceCounts.get(faceKey(face))! > 1);
-      this.addRamp(
-        ramp,
-        faces.map((face) => face.normal),
-        hidden.map((face) => face.normal),
+      added.push(
+        this.addRamp(
+          ramp,
+          faces.map((face) => face.normal),
+          hidden.map((face) => face.normal),
+        ),
       );
     }
-    for (const shape of shapes) if (!isRamp(shape)) this.addBox(shape);
-    // 새 충돌체를 레이캐스트 등에서 찾을 수 있게 한다.
-    this.world.step();
+    for (const shape of shapes) if (!isRamp(shape)) added.push(...this.addBox(shape));
+    return () => {
+      for (const collider of added) {
+        this.surfaces.delete(collider.handle);
+        this.world.removeCollider(collider, false);
+      }
+    };
   }
 
-  static async create(
-    shapes: readonly Shape[],
-    capsule: { capsuleRadius: number; capsuleHeight: number },
-  ): Promise<CollisionWorld> {
-    await RAPIER.init();
-    return new CollisionWorld(shapes, capsule.capsuleRadius, capsule.capsuleHeight);
+  /** 넣고 뺀 충돌체를 레이캐스트와 스윕에 반영한다. */
+  refresh(): void {
+    this.world.step();
   }
 
   /** 맞은 면까지의 거리. 없으면 null. direction은 길이 1이어야 한다. */
@@ -192,8 +215,9 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
     return result;
   }
 
-  private addBox(box: BoxShape): void {
+  private addBox(box: BoxShape): RAPIER.Collider[] {
     const { base, size } = box;
+    const colliders: RAPIER.Collider[] = [];
     for (const x of splitSpan(base.x, size.x)) {
       for (const y of splitSpan(base.y + size.y / 2, size.y)) {
         for (const z of splitSpan(base.z, size.z)) {
@@ -211,12 +235,14 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
             ),
             shape: box,
           });
+          colliders.push(collider);
         }
       }
     }
+    return colliders;
   }
 
-  private addRamp(ramp: RampShape, normals: Vec3[], hidden: Vec3[]): void {
+  private addRamp(ramp: RampShape, normals: Vec3[], hidden: Vec3[]): RAPIER.Collider {
     const points = ramp.sections.flat();
     // 꼭짓점을 중심 기준으로 넣어야 원점에서 먼 곳에서도 정밀도가 유지된다.
     const center = centroid(points);
@@ -233,5 +259,6 @@ export class CollisionWorld implements CapsuleCollider, SurfaceRaycaster {
       hidden,
       shape: ramp,
     });
+    return collider;
   }
 }

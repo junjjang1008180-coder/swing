@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { config } from '../src/config';
+import { Session } from '../src/game/session';
+import { ChunkStreamer } from '../src/physics/chunkStreamer';
+import { CollisionWorld } from '../src/physics/collisionWorld';
+import { Player } from '../src/physics/player';
+import { centroid, isRamp, rampFaces, type BoxShape } from '../src/world/shapes';
+import { vec3, type Vec3 } from '../src/physics/vec3';
+import { chunkDetail, distanceToChunk, splitIntoChunks } from '../src/world/chunks';
+import { city, createCity } from '../src/world/city';
+import { trialZone } from '../src/world/trialZone';
+import { driveSafeRoute } from './courseBots';
+
+const DT = 1 / config.physics.hz;
+const HALF = config.city.size / 2;
+const chunks = splitIntoChunks(city.shapes);
+const isRoad = (shape: object) => 'road' in shape && shape.road === true;
+const trialShapes = new Set<unknown>(trialZone.shapes);
+const generated = city.shapes.filter(
+  (shape): shape is BoxShape => !isRamp(shape) && !isRoad(shape) && !trialShapes.has(shape),
+);
+const sides = ({ base, size }: BoxShape) => ({
+  minX: base.x - size.x / 2,
+  maxX: base.x + size.x / 2,
+  minZ: base.z - size.z / 2,
+  maxZ: base.z + size.z / 2,
+});
+
+describe('도시 배치', () => {
+  it('같은 시드는 같은 도시를, 다른 시드는 다른 도시를 만든다', () => {
+    expect(createCity(7)).toEqual(createCity(7));
+    expect(createCity(7)).not.toEqual(createCity(8));
+  });
+
+  it('1km x 1km가 100m 청크 100개로 나뉘고 빈틈없이 도로가 깔린다', () => {
+    expect(chunks).toHaveLength(100);
+    for (const chunk of chunks) {
+      const roads = chunk.shapes.filter(isRoad) as BoxShape[];
+      expect(roads).toHaveLength(1);
+      expect(roads[0]!.size).toEqual(vec3(100, 1, 100));
+    }
+    expect(Math.min(...chunks.map(({ bounds }) => bounds.minX))).toBe(-HALF);
+    expect(Math.max(...chunks.map(({ bounds }) => bounds.maxZ))).toBe(HALF);
+  });
+
+  it('시험 구역의 건물과 경사로, 출발점과 도착점이 그대로 들어 있다', () => {
+    const shapes = new Set<unknown>(city.shapes);
+    for (const shape of trialZone.shapes) if (!isRoad(shape)) expect(shapes.has(shape)).toBe(true);
+    expect(city.spawn).toEqual(trialZone.spawn);
+    expect(city.course).toEqual(trialZone.course);
+  });
+
+  it('건물이 서로 겹치지 않고, 시험 구역과 도시 밖을 침범하지 않는다', () => {
+    expect(generated.length).toBeGreaterThan(300);
+    const all = generated.map(sides);
+    for (const [i, a] of all.entries()) {
+      expect(Math.max(-a.minX, a.maxX, -a.minZ, a.maxZ)).toBeLessThan(HALF);
+      expect(a.minX > 100 || a.maxX < -100 || a.minZ > 100 || a.maxZ < -100).toBe(true);
+      for (const b of all.slice(i + 1)) {
+        // 캡슐이 끼지 않도록 건물 사이를 최소 3m 띄운다.
+        const gap = Math.max(b.minX - a.maxX, a.minX - b.maxX, b.minZ - a.maxZ, a.minZ - b.maxZ);
+        expect(gap).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  it('맞닿은 경사로 조각은 같은 청크에 들어간다', () => {
+    const owner = new Map<string, string>();
+    for (const chunk of chunks) {
+      for (const { points } of chunk.shapes.filter(isRamp).flatMap(rampFaces)) {
+        const { x, y, z } = centroid(points);
+        const face = [x, y, z].map((v) => Math.round(v * 1000)).join();
+        expect(owner.get(face) ?? chunk.key).toBe(chunk.key);
+        owner.set(face, chunk.key);
+      }
+    }
+  });
+});
+
+describe('청크 충돌체', () => {
+  const createStreamer = async () => {
+    const world = await CollisionWorld.create([], config.player);
+    return { world, streamer: new ChunkStreamer(world, chunks) };
+  };
+  const travel = (from: Vec3, to: Vec3, visit: (p: Vec3) => void) => {
+    const distance = Math.hypot(to.x - from.x, to.z - from.z);
+    const steps = Math.ceil(distance / (config.player.maxSpeed * DT));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      visit(vec3(from.x + (to.x - from.x) * t, 5, from.z + (to.z - from.z) * t));
+    }
+  };
+
+  it.each([
+    ['동쪽으로', vec3(-499, 0, 3), vec3(499, 0, 3)],
+    ['청크 경계를 따라', vec3(200, 0, 499), vec3(200, 0, -499)],
+    ['대각선으로', vec3(-499, 0, -499), vec3(499, 0, 499)],
+  ])('최대 속도로 %s 가로질러도 로프가 닿는 청크까지 미리 준비된다', async (_name, from, to) => {
+    const { world, streamer } = await createStreamer();
+    // 출발할 때는 주변이 준비될 시간을 준다.
+    for (let i = 0; i < 20; i++) streamer.update(from);
+    travel(from, to, (p) => {
+      const missing = chunks.filter(
+        (chunk) => distanceToChunk(p, chunk) <= config.rope.maxLength && !streamer.isLoaded(chunk),
+      );
+      expect(missing).toEqual([]);
+      expect(world.raycast(vec3(p.x, 200, p.z), vec3(0, -1, 0), 250)).not.toBeNull();
+      streamer.update(p);
+    });
+  });
+
+  it('먼 곳으로 순간이동해도 발밑 청크가 바로 준비된다', async () => {
+    const { world, streamer } = await createStreamer();
+    streamer.update(vec3(-450, 5, -450));
+    streamer.update(vec3(420, 5, 380));
+    expect(world.raycast(vec3(420, 200, 380), vec3(0, -1, 0), 250)).not.toBeNull();
+  });
+
+  it('반복해서 드나들어도 충돌체 수가 늘어나지 않고, 먼 청크는 비운다', async () => {
+    const { world, streamer } = await createStreamer();
+    const settle = (p: Vec3) => {
+      for (let i = 0; i < 200; i++) streamer.update(p);
+      return world.colliderCount;
+    };
+    const a = vec3(-450, 5, -450);
+    const b = vec3(450, 5, 450);
+    const first = settle(a);
+    const other = settle(b);
+    for (let round = 0; round < 5; round++) {
+      travel(b, a, (p) => streamer.update(p));
+      expect(settle(a)).toBe(first);
+      travel(a, b, (p) => streamer.update(p));
+      expect(settle(b)).toBe(other);
+    }
+    expect(streamer.isLoaded(chunks.find((chunk) => distanceToChunk(a, chunk) === 0)!)).toBe(false);
+  });
+
+  it('도시 안에서도 안전한 길을 떨어지지 않고 완주한다', async () => {
+    const { world, streamer } = await createStreamer();
+    const player = new Player(world, config.player, { autoJump: false }, city.spawn);
+    const session = new Session(city, player, streamer);
+    const result = driveSafeRoute(world, session, player, 'rope');
+    expect(result.log).toEqual([]);
+    expect(result.finished).toBe(true);
+  });
+});
+
+it('멀어질수록 자세한 모양, 단순한 모양, 숨김 순서로 바뀐다', () => {
+  const { nearDistance, fogFar } = config.view;
+  expect(chunkDetail(0)).toBe('near');
+  expect(chunkDetail(nearDistance + 1)).toBe('far');
+  expect(chunkDetail(fogFar - 1)).toBe('far');
+  expect(chunkDetail(fogFar + 1)).toBe('hidden');
+});

@@ -27,7 +27,6 @@ const SLOPE_LENGTH = SLOPE_DROP / Math.tan((20 * Math.PI) / 180);
  */
 export const trialZone: Scene = {
   spawn: at(-71, 20.05, 95),
-  floor: { width: 200, length: 200 },
   course: {
     start: { min: at(-84, 19, 86), max: at(-58, 26, 100) },
     finish: { min: at(66, 5.5, -98), max: at(92, 18, -72) },

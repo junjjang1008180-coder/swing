@@ -3,26 +3,14 @@ import { config } from '../config';
 import type { Hand } from '../physics/hookAim';
 import type { Rope } from '../physics/rope';
 import { addScaled, length, vec3, type Vec3 } from '../physics/vec3';
-import {
-  isRamp,
-  rampFaces,
-  type Arrow,
-  type BoxShape,
-  type RampKind,
-  type RampShape,
-  type Scene,
-  type Zone,
-} from '../world/shapes';
+import type { Chunk } from '../world/chunks';
+import type { Arrow, Scene, Zone } from '../world/shapes';
+import { useRadialFog } from './boxMaterial';
 import { Character } from './character';
+import { ChunkView } from './chunkView';
 import { RopeView } from './ropeView';
 
-/** 경사로는 배경보다 눈에 띄게 한다. 파란 계열은 걸을 수 있고, 붉은 계열은 미끄러진다. */
-const RAMP_COLORS: Record<RampKind, number> = {
-  gentle: 0x4f9fb0,
-  launch: 0x3f7fd0,
-  surf: 0xe08a3c,
-  wall: 0xd0605a,
-};
+const SKY_COLOR = 0xb8c4d0;
 
 /** 한 화면을 그리는 데 필요한 상태 */
 export interface ViewFrame {
@@ -48,6 +36,7 @@ export class View {
     config.view.far,
   );
 
+  private readonly chunks: readonly ChunkView[];
   private roll = 0;
   private readonly character = new Character();
   private readonly hand = new THREE.Vector3();
@@ -56,25 +45,19 @@ export class View {
     right: new RopeView(1, 0x39d4ff),
   };
 
-  constructor(canvas: HTMLCanvasElement, scene: Scene) {
-    const { shapes, floor, course, arrows = [] } = scene;
+  constructor(canvas: HTMLCanvasElement, scene: Scene, chunks: readonly Chunk[]) {
+    const { floor, course, arrows = [] } = scene;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.scene.background = new THREE.Color(0xb8c4d0);
+    useRadialFog();
+    this.scene.background = new THREE.Color(SKY_COLOR);
+    this.scene.fog = new THREE.Fog(SKY_COLOR, config.view.fogNear, config.view.fogFar);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667077, 1.8));
     const sun = new THREE.DirectionalLight(0xffffff, 2);
     sun.position.set(30, 60, 20);
     this.scene.add(sun);
 
-    const material = new THREE.MeshStandardMaterial({ color: 0x8c8c8c, roughness: 0.9 });
-    const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 1 });
-    const boxes = shapes.filter((shape): shape is BoxShape => !isRamp(shape));
-    for (const shape of boxes) {
-      const { base, size } = shape;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), shape.road ? roadMaterial : material);
-      mesh.position.set(base.x, base.y + size.y / 2, base.z);
-      this.scene.add(mesh);
-    }
-    this.scene.add(boxEdges(boxes));
+    this.chunks = chunks.map((chunk) => new ChunkView(chunk));
+    this.scene.add(...this.chunks.map(({ object }) => object));
     if (course) {
       // 시작 구역은 안에 서서 보게 되므로 바닥에만 표시한다.
       const { min, max } = course.start;
@@ -82,14 +65,12 @@ export class View {
       this.scene.add(zoneMesh(pad, 0x55e07a), zoneMesh(course.finish, 0xffc93c));
     }
     for (const arrow of arrows) this.scene.add(arrowMesh(arrow));
-    for (const kind of Object.keys(RAMP_COLORS) as RampKind[]) {
-      const ramps = shapes.filter(isRamp).filter((shape) => shape.ramp === kind);
-      if (ramps.length > 0) this.scene.add(rampMesh(ramps, RAMP_COLORS[kind]));
+    if (floor) {
+      this.scene.add(
+        floorLines(floor.width, floor.length, 2, 0x7a7a7a, 0.005),
+        floorLines(floor.width, floor.length, 10, 0xf0a040, 0.01),
+      );
     }
-    this.scene.add(
-      floorLines(floor.width, floor.length, 2, 0x7a7a7a, 0.005),
-      floorLines(floor.width, floor.length, 10, 0xf0a040, 0.01),
-    );
 
     this.scene.add(this.character.object, this.ropes.left.object, this.ropes.right.object);
     this.camera.rotation.order = 'YXZ';
@@ -106,6 +87,7 @@ export class View {
     this.updateLens(yaw, { speed: length(velocity), wallNormal }, frameTime);
     this.camera.position.set(camera.x, camera.y, camera.z);
     this.camera.rotation.set(pitch, yaw, this.roll);
+    for (const chunk of this.chunks) chunk.update(camera);
 
     this.character.update(
       { feet, yaw, roll: this.roll, velocity, running: grounded || wallNormal !== null, ropes },
@@ -170,77 +152,6 @@ function floorLines(
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color }));
-}
-
-/** 같은 종류의 경사로를 한 번에 그린다. 조각 경계의 선은 속도를 가늠하는 눈금이 된다. */
-function rampMesh(ramps: readonly RampShape[], color: number): THREE.Object3D {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  for (const { points, normal } of ramps.flatMap(rampFaces)) {
-    for (let i = 1; i < points.length - 1; i++) {
-      for (const p of [points[0]!, points[i]!, points[i + 1]!]) {
-        positions.push(p.x, p.y, p.z);
-        normals.push(normal.x, normal.y, normal.z);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.8,
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
-  });
-  const lines = new THREE.LineSegments(
-    new THREE.EdgesGeometry(geometry, 1),
-    new THREE.LineBasicMaterial({ color: 0x2b2b2b }),
-  );
-  return new THREE.Group().add(new THREE.Mesh(geometry, material), lines);
-}
-
-/** 층과 창 간격의 눈금. 벽을 스쳐 지날 때 속도가 느껴지게 한다. */
-function addFacadeLines(points: number[], { base, size }: BoxShape): void {
-  const spacing = 4;
-  const lift = 0.02;
-  const x0 = base.x - size.x / 2 - lift;
-  const x1 = base.x + size.x / 2 + lift;
-  const z0 = base.z - size.z / 2 - lift;
-  const z1 = base.z + size.z / 2 + lift;
-  const top = base.y + size.y;
-  const roof = top + lift;
-  for (let y = top - spacing; y > base.y; y -= spacing) {
-    points.push(x0, y, z0, x1, y, z0, x1, y, z0, x1, y, z1);
-    points.push(x1, y, z1, x0, y, z1, x0, y, z1, x0, y, z0);
-  }
-  for (let x = x0 + spacing; x < x1; x += spacing) {
-    points.push(x, base.y, z0, x, roof, z0, x, roof, z0, x, roof, z1, x, roof, z1, x, base.y, z1);
-  }
-  for (let z = z0 + spacing; z < z1; z += spacing) {
-    points.push(x0, base.y, z, x0, roof, z, x0, roof, z, x1, roof, z, x1, roof, z, x1, base.y, z);
-  }
-}
-
-/** 회색 상자의 모서리 선. 거리와 가장자리를 알아보기 쉽게 한다. */
-function boxEdges(boxes: readonly BoxShape[]): THREE.LineSegments {
-  const points: number[] = [];
-  for (const box of boxes) {
-    const { base, size } = box;
-    if (!box.road) addFacadeLines(points, box);
-    const corner = (i: number) => [
-      base.x + (i & 1 ? 0.5 : -0.5) * size.x,
-      base.y + (i & 2 ? size.y : 0),
-      base.z + (i & 4 ? 0.5 : -0.5) * size.z,
-    ];
-    for (let i = 0; i < 8; i++) {
-      for (const axis of [1, 2, 4]) if (!(i & axis)) points.push(...corner(i), ...corner(i | axis));
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x3a3a3a }));
 }
 
 /** 시작점과 도착점을 알리는 반투명 상자 */

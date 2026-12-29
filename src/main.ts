@@ -4,6 +4,7 @@ import { Session } from './game/session';
 import { Controls } from './input/controls';
 import { Look } from './input/look';
 import { setupPointerLock } from './input/pointerLock';
+import { ChunkStreamer } from './physics/chunkStreamer';
 import { CollisionWorld } from './physics/collisionWorld';
 import { FixedStepper } from './physics/fixedStepper';
 import { findHook, type Hand } from './physics/hookAim';
@@ -18,6 +19,7 @@ import { PauseMenu } from './ui/pauseMenu';
 import { Speedometer } from './ui/speedometer';
 import { Tuning } from './ui/tuning';
 import { TuningPanel } from './ui/tuningPanel';
+import { splitIntoChunks } from './world/chunks';
 import { sceneFromUrl, sceneLinks } from './world/scenes';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -29,9 +31,10 @@ function element<T extends HTMLElement>(id: string): T {
 async function start(): Promise<void> {
   const canvas = element<HTMLCanvasElement>('game');
   const scene = sceneFromUrl(location.search);
-  const collision = await CollisionWorld.create(scene.shapes, config.player);
+  const chunks = splitIntoChunks(scene.shapes);
+  const collision = await CollisionWorld.create([], config.player);
 
-  const view = new View(canvas, scene);
+  const view = new View(canvas, scene, chunks);
   const stats = new DebugStats(element('stats'));
   const speedometer = new Speedometer(element('hud'), config.hud, config.options);
   const menu = new PauseMenu(element('menu'), config.options, sceneLinks);
@@ -40,7 +43,7 @@ async function start(): Promise<void> {
   const look = new Look(config.view.mouseSensitivity, config.view.maxPitchDeg);
   const rig = new CameraRig(collision, config.thirdPerson);
   const player = new Player(collision, config.player, config.options, scene.spawn);
-  const session = new Session(scene, player);
+  const session = new Session(scene, player, new ChunkStreamer(collision, chunks));
   const courseHud = new CourseHud(element('course'));
   // 수치를 바꾸면 이전 기록과 비교할 수 없으므로 최고 기록을 지운다.
   new TuningPanel(element('tuning'), new Tuning(config), () => session.run?.clearBest());

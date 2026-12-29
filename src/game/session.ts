@@ -1,3 +1,4 @@
+import type { ChunkStreamer } from '../physics/chunkStreamer';
 import type { Player, PlayerInput } from '../physics/player';
 import { vec3, type Vec3 } from '../physics/vec3';
 import { isRamp, type Scene } from '../world/shapes';
@@ -21,12 +22,15 @@ export class Session {
   constructor(
     private readonly scene: Scene,
     private readonly player: Player,
+    private readonly streamer?: ChunkStreamer,
   ) {
     this.run = scene.course ? new CourseRun(scene.course) : null;
     this.safeSpot = scene.spawn;
+    this.streamer?.update(player.position);
   }
 
   step(input: PlayerInput, dt: number): void {
+    this.streamer?.update(this.player.position);
     this.player.step(input, dt);
     this.rememberSafeSpot();
     if (this.hasFallen()) this.player.teleport(this.safeSpot);
